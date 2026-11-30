@@ -6,6 +6,7 @@ import { AuthButton } from "./components/AuthButton";
 import { ClerkSessionBridge } from "./components/ClerkSessionBridge";
 import { UpgradeButton } from "./components/UpgradeButton";
 import { SaveSimulationButton } from "./components/SaveSimulationButton";
+import ReminderCenter from "./components/ReminderCenter";
 import { track } from "./lib/posthog";
 import {
   Card,
@@ -569,6 +570,7 @@ function App() {
           "Allocation",
           "Monthly Cycle",
           "Calendar",
+          "Reminders",
           "Scenarios",
           "Financial Math Lab",
           "Reports",
@@ -1064,6 +1066,7 @@ function App() {
           </table>
         </section>
       )}
+      {tab === "Reminders" && <ReminderCenter cards={cards} />}
       {tab === "Scenarios" && (
         <section className="panel">
           <h2>Scenario comparison</h2>
