@@ -4,4 +4,13 @@ dist
 .env.*
 !.env.example
 .DS_Store
+*.tsbuildinfo
+ios/App/App/public
+ios/App/App/capacitor.config.json
+ios/App/DerivedData
+ios/**/xcuserdata
+*.p12
+*.mobileprovision
+*.ipa
+*.xcarchive
 

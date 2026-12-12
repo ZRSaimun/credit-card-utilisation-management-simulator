@@ -1,0 +1,5 @@
+/* Applied only inside the packaged app. Keep controls clear of iPhone cutouts. */
+.native-app body { overscroll-behavior-y: none; }
+.native-app #root { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
+.native-app input, .native-app select, .native-app textarea { font-size: 16px; }
+.native-app button, .native-app nav a { min-height: 44px; touch-action: manipulation; }

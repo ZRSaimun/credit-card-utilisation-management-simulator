@@ -1,3 +1,4 @@
+import { offerExport } from "./fileExport";
 export type Card = {
   name: string;
   provider: string;
@@ -373,11 +374,7 @@ export function downloadBlob(
   filename: string,
   type: string,
 ) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([content], { type }));
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  offerExport(content, filename, type);
 }
 export function buildReport(cards: Card[], status: any, events: Event[] = [], adjustment = 0) {
   const s = summary(cards);

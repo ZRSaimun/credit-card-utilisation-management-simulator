@@ -7,9 +7,16 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "vitest run",
-    "serve": "node server/index.cjs"
+    "serve": "node server/index.cjs",
+    "build:native": "tsc -b && vite build --mode native",
+    "ios:sync": "npm run build:native && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/ios": "8.7.1",
+    "@capacitor/share": "8.0.3",
     "@clerk/clerk-react": "^5.61.12",
     "@supabase/supabase-js": "^2.119.1",
     "@vitejs/plugin-react": "latest",
@@ -25,6 +32,7 @@
     "xlsx": "latest"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.1",
     "@types/express": "^5.0.6",
     "@types/node": "latest",
     "@types/react": "latest",

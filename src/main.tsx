@@ -1,8 +1,11 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Capacitor } from "@capacitor/core";
+import { offerExport } from "./fileExport";
 import { calculateTransfer } from "./transferPreview";
 import { ClerkProvider } from "@clerk/clerk-react";
 import "./styles.css";
+import "./native.css";
 import { AuthButton } from "./components/AuthButton";
 import { ClerkSessionBridge } from "./components/ClerkSessionBridge";
 import { UpgradeButton } from "./components/UpgradeButton";
@@ -25,7 +28,8 @@ import {
 const FinancialMathLab = lazy(() => import("./FinancialMathLab"));
 const UtilisationChart = lazy(() => import("./UtilisationChart"));
 const ScenarioChart = lazy(() => import("./ScenarioChart"));
-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+// The first iOS build is local-only until native authentication is configured.
+const clerkPublishableKey = Capacitor.isNativePlatform() ? undefined : import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 import { CloudScenarioRow, CloudScenarioVersionRow, CloudSession, deleteCloudScenario, getCloudSession, listCloudScenarioVersions, listCloudScenarios, saveCloudScenario, signInCloudUser, signOutCloudUser, signUpCloudUser, subscribeCloudAuth } from "./supabase";
 type ScenarioSettings = {
   external: boolean;
@@ -560,7 +564,7 @@ function App() {
         "Opening + spending + fees - repayments - external - adjustments = closing",
       ],
     ]);
-    XLSX.writeFile(wb, "credit-card-simulator.xlsx");
+    offerExport(XLSX.write(wb, { bookType: "xlsx", type: "array" }), "credit-card-simulator.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   };
   return (
     <div className={darkMode ? "app dark-mode" : "app"} role="application">
@@ -1170,12 +1174,12 @@ function App() {
               onClick={async () => {
                 const { createReportPdf } = await import("./reportPdf");
                 const doc = createReportPdf(buildReport(cards, status, events, external ? s.diff : 0));
-                doc.save("simulation-report.pdf");
+                offerExport(doc.output("arraybuffer"), "simulation-report.pdf", "application/pdf");
               }}
             >
               Download PDF
             </button>
-            <button onClick={() => window.print()}>Print</button>
+            {!Capacitor.isNativePlatform() && <button onClick={() => window.print()}>Print</button>}
           </div>
           <section className="scenario-manager">
             <div className="row"><div><h3>Saved scenarios</h3><p className="muted">Stored only in this browser. They do not sync across devices.</p></div><span className="pill green">{savedScenarios.length} SAVED</span></div>
@@ -1194,6 +1198,7 @@ function App() {
     </div>
   );
 }
+if (Capacitor.isNativePlatform()) document.documentElement.classList.add("native-app");
 const app = <AppErrorBoundary><App /></AppErrorBoundary>;
 createRoot(document.getElementById("root")!).render(clerkPublishableKey ? <ClerkProvider publishableKey={clerkPublishableKey}><ClerkSessionBridge />{app}</ClerkProvider> : app);
 

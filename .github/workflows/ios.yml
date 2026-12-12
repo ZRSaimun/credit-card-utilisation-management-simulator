@@ -1,0 +1,28 @@
+name: iOS simulator build
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['ios/**', 'src/**', 'capacitor.config.json', 'package*.json', 'vite.config.ts', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: xcodebuild -version
+      - run: npm ci
+      - run: npm test
+      - run: npm run ios:sync
+      - name: Build without Apple signing
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios-build CODE_SIGNING_ALLOWED=NO build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: card-simulator-ios-simulator
+          path: ios-build/Build/Products/Debug-iphonesimulator/App.app
+          retention-days: 7
