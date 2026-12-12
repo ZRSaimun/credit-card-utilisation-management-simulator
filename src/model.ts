@@ -157,6 +157,7 @@ export function simulateCycle(
     payment: number;
     external: number;
     fee: number;
+    spendByCard?: Record<string, number>;
     startingCash?: number;
     monthlyCashInflow?: number;
     incomeDay?: number;
@@ -215,11 +216,14 @@ export function simulateCycle(
   };
 
   for (let month = 0; month < o.months; month++) {
-    const base = new Date(`${o.start}T00:00:00Z`);
+    const startDate = new Date(`${o.start}T00:00:00Z`);
+    const base = new Date(startDate);
+    base.setUTCDate(1);
     base.setUTCMonth(base.getUTCMonth() + month);
     const year = base.getUTCFullYear();
     const monthIndex = base.getUTCMonth();
     const monthLastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+    const firstDay = month === 0 ? startDate.getUTCDate() : 1;
     const iso = (day: number) =>
       new Date(Date.UTC(year, monthIndex, Math.min(day, monthLastDay)))
         .toISOString()
@@ -234,11 +238,20 @@ export function simulateCycle(
     if (o.monthlyCashInflow && o.monthlyCashInflow > 0) {
       scheduled.push({ date: iso(Math.min(28, Math.max(1, o.incomeDay || 1))), kind: "income" });
     }
-    if (month === 0 && o.external > 0) scheduled.push({ date: iso(1), kind: "oneoff" });
+    if (month === 0 && o.external > 0) scheduled.push({ date: iso(firstDay), kind: "oneoff" });
+    const activeSchedule = scheduled.filter(item => item.date >= iso(firstDay));
     const priority: Record<Scheduled["kind"], number> = { dd: 0, oneoff: 1, statement: 2, income: 3 };
-    scheduled.sort((a, b) => a.date.localeCompare(b.date) || priority[a.kind] - priority[b.kind]);
-    // Spending is recorded on day 1 as the current model's timing assumption.
-    if (o.spend > 0) {
+    activeSchedule.sort((a, b) => a.date.localeCompare(b.date) || priority[a.kind] - priority[b.kind]);
+    // Spending occurs on the start date in the first month, then on day 1.
+    const hasCardSpending = Object.values(o.spendByCard || {}).some(amount => amount > 0);
+    if (hasCardSpending) {
+      for (const card of state.values()) {
+        const requested = Math.max(0, o.spendByCard?.[card.name] || 0);
+        const amount = Math.min(requested, Math.max(0, card.limit - card.balance));
+        if (amount > 0) emit(iso(firstDay), "New spending", "User", card.name, amount, "Card-specific simulated spending", card.name, amount);
+        if (requested > amount) emit(iso(firstDay), "Rejected spending", "User", card.name, requested - amount, "Insufficient available credit", undefined, 0);
+      }
+    } else if (o.spend > 0) {
       let remaining = o.spend;
       const ordered = Array.from(state.values()).sort(
         (a, b) => (b.limit * 0.5 - b.balance) - (a.limit * 0.5 - a.balance),
@@ -248,7 +261,7 @@ export function simulateCycle(
         const room = Math.max(0, card.limit * 0.5 - card.balance);
         const amount = Math.min(remaining, room);
         if (amount > 0) {
-          emit(iso(1), "New spending", "User", card.name, amount, "Balanced simulated spending", card.name, amount);
+          emit(iso(firstDay), "New spending", "User", card.name, amount, "Balanced simulated spending", card.name, amount);
           remaining -= amount;
         }
       }
@@ -261,13 +274,13 @@ export function simulateCycle(
           const available = Math.max(0, card.limit - card.balance);
           const amount = Math.min(remaining, available);
           if (amount > 0) {
-            emit(iso(1), "New spending", "User", card.name, amount, "Spend beyond 50% headroom; flagged", card.name, amount);
+            emit(iso(firstDay), "New spending", "User", card.name, amount, "Spend beyond 50% headroom; flagged", card.name, amount);
             remaining -= amount;
           }
         }
       }
       if (remaining > 0) {
-        emit(iso(1), "Rejected spending", "User", "Cards", remaining, "No available credit; rejected", undefined, 0);
+        emit(iso(firstDay), "Rejected spending", "User", "Cards", remaining, "No available credit; rejected", undefined, 0);
       }
     }
 
@@ -278,7 +291,13 @@ export function simulateCycle(
       Math.min(card.balance, paymentBalanceTotal > 0 ? Math.max(0, o.payment) * (card.balance / paymentBalanceTotal) : 0),
     ]));
 
-    for (const item of scheduled) {
+    const monthlySpending = events.filter(event => event.type === "New spending" && event.date.slice(0, 7) === iso(firstDay).slice(0, 7)).reduce((sum, event) => sum + event.amount, 0);
+    if (o.fee > 0 && monthlySpending > 0) {
+      const fee = monthlySpending * o.fee / 100;
+      const chargedCard = Array.from(state.values()).find(card => card.balance > 0);
+      emit(iso(firstDay), "Fee", "Transfer facility", chargedCard?.name || "Cards", fee, `Configured simulation fee on accepted spending${chargedCard && chargedCard.balance + fee > chargedCard.limit ? "; exceeds credit limit — flagged" : ""}`, chargedCard?.name, fee);
+    }
+    for (const item of activeSchedule) {
       if (item.kind === "income") {
         emit(item.date, "Cash inflow", "External income", "Simulated bank account", o.monthlyCashInflow || 0,
           "Monthly cash added to the payment account; unused cash carries forward", undefined, 0, 0, o.monthlyCashInflow || 0);
@@ -320,10 +339,6 @@ export function simulateCycle(
       }
     }
 
-    if (o.fee > 0 && o.spend > 0) {
-      const fee = (o.spend * o.fee) / 100;
-      emit(iso(1), "Fee", "Transfer facility", "Cards", fee, "Transfer fee", undefined, fee);
-    }
     emit(iso(monthLastDay), "Cash balance", "Simulated bank account", "Next month", cashBalance,
       "Closing cash carries forward to the next month", undefined, 0);
     emit(iso(monthLastDay), "End-of-month", "Ledger", "Ledger", 0, "Roll-forward checkpoint", undefined, 0);

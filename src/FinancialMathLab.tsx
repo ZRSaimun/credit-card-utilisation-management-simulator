@@ -8,8 +8,10 @@ export default function FinancialMathLab() {
   const [apr, setApr] = useState(24);
   const [term, setTerm] = useState(12);
   const [days, setDays] = useState(30);
-  const schedule = useMemo(() => amortisation(principal, apr, term), [principal, apr, term]);
-  const payment = fixedPayment(principal, apr, term);
+  const error = !Number.isFinite(principal) || principal < 0 || !Number.isFinite(apr) || apr < 0 || !Number.isInteger(term) || term < 1 || term > 1200 || !Number.isInteger(days) || days < 1 || days > 366
+    ? "Enter a non-negative principal and APR, a whole term of 1–1200 months, and 1–366 days." : "";
+  const schedule = useMemo(() => error ? [] : amortisation(principal, apr, term), [principal, apr, term, error]);
+  const payment = error ? 0 : fixedPayment(principal, apr, term);
   const months = payoffMonths(principal, apr, payment);
   const [bengali, setBengali] = useState(false);
   return <section className="panel math-lab">
@@ -22,9 +24,10 @@ export default function FinancialMathLab() {
       <label>Term (months)<input aria-label="Term in months" type="number" min="1" value={term} onChange={e=>setTerm(+e.target.value)}/></label>
       <label>Days in cycle<input aria-label="Days in cycle" type="number" min="1" value={days} onChange={e=>setDays(+e.target.value)}/></label>
     </div>
-    <section className="grid metrics math-metrics">
+    {error && <p role="alert" className="warning">{error}</p>}
+    {!error && <section className="grid metrics math-metrics">
       {[['Monthly rate',(apr/12).toFixed(3)+'%'],['Effective annual rate',effectiveAnnualRate(apr).toFixed(2)+'%'],['Fixed payment',formatGBP(payment)],['Interest for cycle',formatGBP(dailyInterest(principal,apr,days))],['Payoff duration',months+' months']].map(([k,v])=><div className="card metric" key={String(k)}><span>{k}</span><strong>{v}</strong></div>)}
-    </section>
+    </section>}
     <h3>Amortisation schedule</h3>
     <table><thead><tr><th>Month</th><th>Payment</th><th>Interest</th><th>Principal</th><th>Closing balance</th></tr></thead><tbody>{schedule.map(r=><tr key={r.month}><td>{r.month}</td><td>{formatGBP(r.payment)}</td><td>{formatGBP(r.interest)}</td><td>{formatGBP(r.principal)}</td><td>{formatGBP(r.balance)}</td></tr>)}</tbody></table>
     <div className="callout"><b>Formula notes:</b> Monthly rate = APR ÷ 12. EAR = (1 + monthly rate)¹² − 1. Daily interest uses Actual/365 by default. The standard payment formula is a geometric-series annuity calculation.</div>

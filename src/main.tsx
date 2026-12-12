@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { calculateTransfer } from "./transferPreview";
 import { ClerkProvider } from "@clerk/clerk-react";
 import "./styles.css";
 import { AuthButton } from "./components/AuthButton";
@@ -176,13 +177,19 @@ function App() {
     ...cards.flatMap(c => [{ day:c.statement, type:"Statement", card:c.name }, { day:c.dd, type:"Direct Debit", card:c.name }].filter(x=>x.day).map(x=>({ ...x, date:"Day " + x.day }))),
     ...(cashBudget > 0 ? [{ day:paydayDay, type:"Cash inflow", card:"Simulated payment account", date:"Day " + paydayDay }] : []),
   ].sort((x,y)=>(x.day as number)-(y.day as number)), [cards, cashBudget, paydayDay]);
-  const transferPreview = useMemo(() => { const source=cards.find(c=>c.name===transferSource), destination=cards.find(c=>c.name===transferDestination); const amount=Math.max(0,Math.min(transferAmount,source?.balance||0,(destination?.limit||0)-(destination?.balance||0))); const feeAmount=amount*transferFee/100; return {source,destination,amount,feeAmount,totalDebtChange:feeAmount}; }, [cards,transferSource,transferDestination,transferAmount,transferFee]);
+  const transferPreview = useMemo(() => {
+    const source = cards.find(card => card.name === transferSource);
+    const destination = cards.find(card => card.name === transferDestination);
+    const room = Math.max(0, (destination?.limit || 0) - (destination?.balance || 0));
+    return { source, destination, ...calculateTransfer(source?.balance || 0, room, transferAmount, transferFee) };
+  }, [cards, transferSource, transferDestination, transferAmount, transferFee]);
   const cardSpendTotal = useMemo(() => Object.values(spendByCard).reduce((sum, value) => sum + (value || 0), 0), [spendByCard]);
   const events = useMemo(
     () => simulateCycle(cards, {
       start,
       months,
       spend: cardSpendTotal || spend,
+      spendByCard,
       payment,
       external: external ? s.diff : 0,
       fee,
@@ -190,12 +197,16 @@ function App() {
       monthlyCashInflow: cashBudget,
       incomeDay: paydayDay,
     }),
-    [cards, start, months, spend, cardSpendTotal, payment, cashBudget, startingCash, paydayDay, external, fee, s.diff],
+    [cards, start, months, spend, spendByCard, cardSpendTotal, payment, cashBudget, startingCash, paydayDay, external, fee, s.diff],
   );
   const actualRepaymentTotal = useMemo(() => events.filter(event => event.type === "Direct Debit").reduce((sum, event) => sum + event.amount, 0), [events]);
   const actualOneTimePayment = useMemo(() => events.filter(event => event.type === "Accounting adjustment").reduce((sum, event) => sum + event.amount, 0), [events]);
-  const opts = { external: actualOneTimePayment, spend: cardSpendTotal || spend, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months };
-  const status = useMemo(() => feasibility(cards, opts), [cards, actualOneTimePayment, actualRepaymentTotal, cardSpendTotal, spend, fee, months]);
+  const actualSpendingTotal = useMemo(() => events.filter(event => event.type === "New spending").reduce((sum, event) => sum + event.amount, 0), [events]);
+  const rejectedSpending = useMemo(() => events.some(event => event.type === "Rejected spending"), [events]);
+  const status = useMemo(() => {
+    const result = feasibility(cards, { external: actualOneTimePayment, spend: months > 0 ? actualSpendingTotal / months : 0, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months });
+    return rejectedSpending ? { ...result, ok: false, label: "IMPOSSIBLE UNDER CURRENT ASSUMPTIONS", detail: result.detail + " Requested spending exceeds available credit; rejected amounts are excluded from the ledger." } : result;
+  }, [cards, actualOneTimePayment, actualRepaymentTotal, actualSpendingTotal, rejectedSpending, fee, months]);
   const selectedMonthEvents = useMemo(() => {
     const base = new Date(start + "T00:00:00Z");
     base.setUTCDate(1);
@@ -842,7 +853,7 @@ function App() {
             Reallocation cannot reduce total debt without repayment or external
             money.
           </p>
-          <div className="transfer-builder"><div className="row"><div><h3>Transfer builder</h3><p className="muted">Preview a simulated card-to-card transfer. No real transfer is created.</p></div><span className="pill green">LEDGER PREVIEW</span></div><div className="controls"><label>Source card<select value={transferSource} onChange={e=>setTransferSource(e.target.value)}><option value="">Choose source</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Destination card<select value={transferDestination} onChange={e=>setTransferDestination(e.target.value)}><option value="">Choose destination</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Transfer amount<input type="number" min="0" value={transferAmount} onChange={e=>setTransferAmount(+e.target.value)}/></label><label>Fee %<input type="number" min="0" value={transferFee} onChange={e=>setTransferFee(+e.target.value)}/></label></div>{transferPreview.source&&transferPreview.destination&&transferPreview.source!==transferPreview.destination&&<div className="transfer-preview"><p><b>{formatGBP(transferPreview.amount)}</b> moves from {transferPreview.source.name} to {transferPreview.destination.name}.</p><p>Source after: <b>{formatGBP(transferPreview.source.balance-transferPreview.amount)}</b> · Destination after: <b>{formatGBP(transferPreview.destination.balance+transferPreview.amount)}</b></p><p className="warning">Total debt change: <b>+{formatGBP(transferPreview.totalDebtChange)}</b> from fees. The transfer itself creates no debt reduction.</p></div>}</div>
+          <div className="transfer-builder"><div className="row"><div><h3>Transfer builder</h3><p className="muted">Preview a simulated card-to-card transfer. No real transfer is created.</p></div><span className="pill green">LEDGER PREVIEW</span></div><div className="controls"><label>Source card<select value={transferSource} onChange={e=>setTransferSource(e.target.value)}><option value="">Choose source</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Destination card<select value={transferDestination} onChange={e=>setTransferDestination(e.target.value)}><option value="">Choose destination</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Transfer amount<input type="number" min="0" value={transferAmount} onChange={e=>setTransferAmount(+e.target.value)}/></label><label>Fee %<input type="number" min="0" value={transferFee} onChange={e=>setTransferFee(+e.target.value)}/></label></div>{transferPreview.source&&transferPreview.destination&&transferPreview.source!==transferPreview.destination&&<div className="transfer-preview"><p><b>{formatGBP(transferPreview.amount)}</b> moves from {transferPreview.source.name} to {transferPreview.destination.name}.</p><p>Source after: <b>{formatGBP(transferPreview.source.balance-transferPreview.amount)}</b> · Destination after: <b>{formatGBP(transferPreview.destination.balance+transferPreview.amount+transferPreview.feeAmount)}</b></p><p className="warning">Total debt change: <b>+{formatGBP(transferPreview.totalDebtChange)}</b> from fees. The transfer itself creates no debt reduction.</p></div>}</div>
           <section className="suggested-transfer-plan">
             <div className="row"><div><h3>Suggested simulated transfer plan</h3><p className="muted">Routes move existing balances into cards with room below 50%.</p></div><span className="pill green">0% FEE ASSUMPTION</span></div>
             <div className="plan-totals"><div><span>Can be reallocated</span><b>{formatGBP(transferPlan.transferTotal)}</b></div><div><span>Repayment still required</span><b>{formatGBP(transferPlan.repaymentTotal)}</b></div></div>
@@ -1157,20 +1168,8 @@ function App() {
             <button onClick={exportXlsx}>Export Excel workbook</button>
             <button
               onClick={async () => {
-                const { jsPDF } = await import("jspdf");
-                const doc = new jsPDF();
-                doc.setFontSize(16);
-                doc.text(
-                  "Credit Card Utilisation Management Simulator",
-                  14,
-                  18,
-                );
-                doc.setFontSize(9);
-                doc.text(
-                  doc.splitTextToSize(buildReport(cards, status, events, external ? s.diff : 0), 180),
-                  14,
-                  28,
-                );
+                const { createReportPdf } = await import("./reportPdf");
+                const doc = createReportPdf(buildReport(cards, status, events, external ? s.diff : 0));
                 doc.save("simulation-report.pdf");
               }}
             >
