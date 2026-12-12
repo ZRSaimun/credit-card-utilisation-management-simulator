@@ -1,5 +1,13 @@
 # Automatic email reminders
 
+## Provider guidance (reviewed 12 December 2026)
+
+`_shared/providerGuidance.ts` adds official UK provider guidance to each matching reminder, including the source URL and research date. Tips are deduplicated by provider when several cards share a due date. No payment amount, account eligibility, approved limit or credit score is inferred. M&S's hard-search warning is included. Detailed tips expire after 90 days and are replaced with a request to check the official page until the research is reviewed again. This is curated research, not an automatic live web search on each send.
+
+The app's card names and limits do not establish the exact product variant. Confirm Barclays Rewards is a Barclaycard credit card and whether Amex Gold is a credit or legacy charge card. No extra cards are enrolled by this change.
+
+**Deployment status:** this repository contains `send-dd-reminders`. The previously described personal deployment is named `card-reminders` and uses different secrets/log tables. Do not replace it with this function or deploy both schedules blindly. Inspect its deployed source, preserve its cron-secret authentication and delivery idempotency, then import this renderer into its email body. Access to inspect that live function was denied on 12 December 2026, so this repository update is not proof of live email activation or delivery. GitHub Pages deployment does not deploy Supabase functions. Verify the sending domain, cron configuration and one authorised test delivery after access is restored.
+
 After applying the migration, add your recipient email privately in Supabase SQL Editor, then add the nine cards using that recipient ID. The migration stores only card names and due days; it does not connect to banks or store Direct Debit amounts.
 
 ```sql
