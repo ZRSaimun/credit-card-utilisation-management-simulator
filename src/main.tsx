@@ -201,8 +201,12 @@ function App() {
   );
   const actualRepaymentTotal = useMemo(() => events.filter(event => event.type === "Direct Debit").reduce((sum, event) => sum + event.amount, 0), [events]);
   const actualOneTimePayment = useMemo(() => events.filter(event => event.type === "Accounting adjustment").reduce((sum, event) => sum + event.amount, 0), [events]);
-  const opts = { external: actualOneTimePayment, spend: cardSpendTotal || spend, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months };
-  const status = useMemo(() => feasibility(cards, opts), [cards, actualOneTimePayment, actualRepaymentTotal, cardSpendTotal, spend, fee, months]);
+  const actualSpendingTotal = useMemo(() => events.filter(event => event.type === "New spending").reduce((sum, event) => sum + event.amount, 0), [events]);
+  const rejectedSpending = useMemo(() => events.some(event => event.type === "Rejected spending"), [events]);
+  const status = useMemo(() => {
+    const result = feasibility(cards, { external: actualOneTimePayment, spend: months > 0 ? actualSpendingTotal / months : 0, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months });
+    return rejectedSpending ? { ...result, ok: false, label: "IMPOSSIBLE UNDER CURRENT ASSUMPTIONS", detail: result.detail + " Requested spending exceeds available credit; rejected amounts are excluded from the ledger." } : result;
+  }, [cards, actualOneTimePayment, actualRepaymentTotal, actualSpendingTotal, rejectedSpending, fee, months]);
   const selectedMonthEvents = useMemo(() => {
     const base = new Date(start + "T00:00:00Z");
     base.setUTCDate(1);
