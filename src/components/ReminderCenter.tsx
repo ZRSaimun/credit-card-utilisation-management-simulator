@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Card } from "../model";
 import { nextDueDate, calendarAlarm } from "../reminderDates";
+import { offerExport } from "../fileExport";
 
 type ReminderSettings = {
   leadDays: number;
@@ -47,8 +48,7 @@ function downloadICS(cards: Card[], enabled: Record<string, boolean>, leadDays: 
     ].join("\r\n");
   });
   const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Credit Card Simulator//EN", ...events, "END:VCALENDAR"].join("\r\n");
-  const url = URL.createObjectURL(new Blob([body], { type: "text/calendar;charset=utf-8" }));
-  const link = document.createElement("a"); link.href = url; link.download = "credit-card-direct-debit-reminders.ics"; link.click(); URL.revokeObjectURL(url);
+  offerExport(body, "credit-card-direct-debit-reminders.ics", "text/calendar;charset=utf-8");
 }
 
 export default function ReminderCenter({ cards }: { cards: Card[] }) {

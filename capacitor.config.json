@@ -1,0 +1,9 @@
+{
+  "appId": "uk.co.tripbhai.creditcardsimulator",
+  "appName": "Card Simulator",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#102239"
+  }
+}

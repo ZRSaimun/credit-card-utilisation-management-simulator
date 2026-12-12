@@ -1,6 +1,7 @@
 import posthog from "posthog-js";
+import { Capacitor } from "@capacitor/core";
 
-const key = import.meta.env.VITE_POSTHOG_KEY;
+const key = Capacitor.isNativePlatform() ? undefined : import.meta.env.VITE_POSTHOG_KEY;
 const host = import.meta.env.VITE_POSTHOG_HOST || "https://app.posthog.com";
 
 export const posthogEnabled = Boolean(key);
