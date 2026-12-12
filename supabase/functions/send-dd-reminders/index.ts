@@ -1,3 +1,4 @@
+import { buildReminderText } from "../_shared/providerGuidance.ts";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 
 function londonDate(offsetDays: number) {
@@ -35,14 +36,13 @@ Deno.serve(async (req) => {
       const previous = await fetch(`${url}/rest/v1/dd_reminder_log?recipient_id=eq.${recipient.id}&due_date=eq.${dueDate}&select=id`, { headers }).then(r => r.json());
       if (previous.length) continue;
       const names = matching.map(card => card.card_name);
-      const list = names.map(name => `• ${name} — due ${dueDate}`).join("\n");
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           from: Deno.env.get("RESEND_FROM_EMAIL") || "Credit Card Simulator <onboarding@resend.dev>",
           to: [recipient.email], subject: "Credit-card Direct Debit reminder",
-          text: `Review your upcoming Direct Debits:\n\n${list}\n\nCheck each latest statement for the actual Direct Debit amount. No payment has been made or authorised.`,
+          text: buildReminderText(names, dueDate),
         }),
       });
       if (!response.ok) throw new Error(await response.text());
