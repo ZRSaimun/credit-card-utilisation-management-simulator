@@ -10,7 +10,8 @@
     "serve": "node server/index.cjs",
     "build:native": "tsc -b && vite build --mode native",
     "ios:sync": "npm run build:native && cap sync ios",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "test:pwa": "playwright test"
   },
   "dependencies": {
     "@capacitor/core": "8.7.1",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.7.1",
+    "@playwright/test": "1.66.0",
     "@types/express": "^5.0.6",
     "@types/node": "latest",
     "@types/react": "latest",
