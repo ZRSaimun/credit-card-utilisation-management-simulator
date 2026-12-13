@@ -102,6 +102,14 @@ export function planTransfersToFiftyPercent(cards: Card[]) {
 export function totalFees(spend: number, fee: number, months: number) {
   return (spend * months * fee) / 100;
 }
+export function closingCardBalances(cards: Card[], events: Event[]) {
+  return cards.map(card => {
+    const last = [...events].reverse().find(event =>
+      (event.source === card.name || event.destination === card.name) && typeof (event as Event & { cardAfter?: number }).cardAfter === "number");
+    const balance = last ? (last as Event & { cardAfter: number }).cardAfter : card.balance;
+    return { ...card, balance };
+  });
+}
 export function feasibility(
   cards: Card[],
   o: {

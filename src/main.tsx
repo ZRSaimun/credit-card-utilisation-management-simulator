@@ -30,6 +30,7 @@ import {
   exportCSV,
   buildReport,
   simulateCycle,
+  closingCardBalances,
   downloadBlob,
 } from "./model";
 const FinancialMathLab = lazy(() => import("./FinancialMathLab"));
@@ -224,6 +225,10 @@ function App() {
   const rejectedSpending = useMemo(() => events.some(event => event.type === "Rejected spending"), [events]);
   const status = useMemo(() => {
     const result = feasibility(cards, { external: actualOneTimePayment, spend: months > 0 ? actualSpendingTotal / months : 0, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months, actualFees: events.filter(e => e.type === "Fee").reduce((sum, e) => sum + e.amount, 0) });
+    const aboveTarget = closingCardBalances(cards, events).filter(card => card.balance > card.limit / 2 + 1e-7);
+    if (result.ok && (aboveTarget.length || events.some(e => e.type === "Unfunded Direct Debit"))) {
+      return { ...result, ok: false, label: "IMPOSSIBLE UNDER CURRENT ASSUMPTIONS", detail: result.detail + ` The overall total is within its ceiling, but ${aboveTarget.length} card(s) remain above 50% or a requested Direct Debit is unfunded. The separate Allocation illustration has not been applied to this cycle.` };
+    }
     return rejectedSpending ? { ...result, ok: false, label: "IMPOSSIBLE UNDER CURRENT ASSUMPTIONS", detail: result.detail + " Requested spending exceeds available credit; rejected amounts are excluded from the ledger." } : result;
   }, [cards, actualOneTimePayment, actualRepaymentTotal, actualSpendingTotal, rejectedSpending, fee, months, events]);
   const selectedMonthEvents = useMemo(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAllocationAudit } from './allocationAudit';
-import { initialCards, summary, simulateCycle, feasibility } from './model';
+import { initialCards, summary, simulateCycle, feasibility, closingCardBalances } from './model';
 import data from './publicDemoData.json';
 
 describe('allocation illustration and accounting', () => {
@@ -61,5 +61,11 @@ describe('allocation illustration and accounting', () => {
     const actualFees = events.filter(e => e.type === 'Fee').reduce((s, e) => s + e.amount, 0);
     expect(actualFees).toBe(.06);
     expect(feasibility(initialCards, { spend: 1.23, payment: 0, external: 0, fee: 2.5, months: 2, actualFees }).closing).toBeCloseTo(events.at(-1)!.after);
+  });
+  it('distinguishes the aggregate 50% ceiling from each card reaching 50%', () => {
+    const events = simulateCycle(cards, { start: '2026-12-13', months: 1, spend: 0, payment: 0, external: 2713.42, fee: 0 });
+    const closing = closingCardBalances(cards, events);
+    expect(summary(closing).balance).toBe(17999.72);
+    expect(closing.some(c => c.balance > c.limit / 2)).toBe(true);
   });
 });
