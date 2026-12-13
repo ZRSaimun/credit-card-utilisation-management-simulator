@@ -43,7 +43,7 @@ self.addEventListener('fetch', event => {
   }
   // Exact allowlist only: no API, authenticated page or third-party caching.
   if (!URLS.includes(url.href)) return;
-  event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(event.request)) || fetch(event.request)));
+  event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(event.request, { ignoreVary: true })) || fetch(event.request)));
 });
 `);
     },

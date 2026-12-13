@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 test("Home Screen metadata, offline reload, lazy calculator and PDF export", async ({ page, context }) => {
+  page.on("pageerror", error => console.log("Browser error:", error.message));
+  page.on("requestfailed", request => console.log("Failed request:", request.url(), request.failure()?.errorText));
   await page.goto("./");
   await expect(page.getByText("Ready for offline use", { exact: true })).toBeVisible({ timeout: 45000 });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
@@ -21,6 +23,7 @@ test("Home Screen metadata, offline reload, lazy calculator and PDF export", asy
   expect(caches.some(url => url.endsWith(".map") || url.includes("/api/"))).toBe(false);
   await context.setOffline(true);
   await page.reload();
+  console.log("Offline page:", (await page.locator("body").innerText()).slice(0, 1500));
   await expect(page.getByText("Offline · local simulation", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Credit Card Utilisation Management Simulator", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Financial Math Lab", exact: true }).click();
