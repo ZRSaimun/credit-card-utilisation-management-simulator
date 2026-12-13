@@ -13,13 +13,14 @@ The application remains a simulation. No lender eligibility, bank access or paym
 - Utilisation chart includes a 50% reference line and red/amber/green bars. Textual card values remain available alongside the chart.
 - Monthly snapshots and CSV now include fees and funded one-time repayments, so the displayed card roll-forward can be reconciled. The ledger displays total debt before and after each event.
 - Monthly feasibility uses actual rounded fee events, rather than independently estimating unrounded charges.
+- Split monthly repayments and one-time allocations now use whole pennies, including when the last card has no balance and cannot absorb rounding. Ledger amounts, cash and balances round consistently to pence.
 - The optional monthly fee was incorrectly labelled as a transfer fee despite being charged on new spending. Its existing behaviour is now explicitly labelled “scenario fee on new spending”; the separate allocation preview models actual simulated transfer fees on moved debt. Default remains 0%.
 - Duplicate names and invalid money/APR/fee inputs are rejected. The cycle month control stays within 1–120 months, and clearing the start date does not crash the simulation.
 - Mobile debt illustrations stack vertically; wide audit tables have their own scroll region. Keyboard focus and current-section semantics are clearer.
 
 ## Validation
 
-- Unit suite covers allocation conservation, sequential route balances, the December reconciliation, the original £1,821 requirement, empty datasets and odd-penny limits, alongside existing financial, reminder and data-history tests.
+- The 89-test unit suite covers allocation conservation, sequential route balances, the December reconciliation, the original £1,821 requirement, empty datasets, odd-penny limits, split repayments and rounded-fee reconciliation, alongside existing financial, reminder and data-history tests.
 - Production web and native web-asset builds are checked.
 - Browser tests cover mobile allocation wording and reconciliation, navigation through every module, console errors, horizontal overflow, separate Amex deadlines and DD funding notes. Existing tests cover offline operation, PDF export and monthly history.
 - The local browser binary download was unavailable in this workspace. Browser tests therefore run on the GitHub CI runner before merging; the workflow result is the authoritative outcome.

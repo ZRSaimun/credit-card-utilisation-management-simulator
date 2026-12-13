@@ -155,6 +155,7 @@ export function simulateCycle(
   // All card repayments must be funded from the simulated cash account.
   // Internal transfers conserve total debt; cash income and repayments are
   // represented as separate, auditable ledger events.
+  const money = (amount: number) => Math.round(amount * 100) / 100;
   const events: Event[] = [];
   const state = new Map(cards.map((c) => [c.name, { ...c }]));
   const limit = summary(cards).limit;
@@ -177,15 +178,15 @@ export function simulateCycle(
     const cashBefore = cashBalance;
     const card = cardName ? state.get(cardName) : undefined;
     const cardBefore = card?.balance;
-    if (card) card.balance = Math.max(0, card.balance + delta);
-    total = Math.max(0, total + totalDelta);
-    cashBalance = Math.max(0, cashBalance + cashDelta);
+    if (card) card.balance = money(Math.max(0, card.balance + delta));
+    total = money(Math.max(0, total + totalDelta));
+    cashBalance = money(Math.max(0, cashBalance + cashDelta));
     events.push({
       date,
       type,
       source,
       destination,
-      amount: Math.max(0, amount),
+      amount: money(Math.max(0, amount)),
       reason,
       before,
       after: total,
@@ -279,8 +280,15 @@ export function simulateCycle(
     const paymentBalanceTotal = paymentCards.reduce((sum, card) => sum + card.balance, 0);
     const repaymentPlan = new Map(paymentCards.map(card => [
       card.name,
-      Math.min(card.balance, paymentBalanceTotal > 0 ? Math.max(0, o.payment) * (card.balance / paymentBalanceTotal) : 0),
+      Math.min(card.balance, paymentBalanceTotal > 0 ? Math.floor(Math.min(paymentBalanceTotal, Math.max(0, o.payment)) * (card.balance / paymentBalanceTotal) * 100) / 100 : 0),
     ]));
+    // Distribute remaining pennies without exceeding the budget or any balance.
+    let remainingPaymentPennies = Math.round(Math.min(paymentBalanceTotal, Math.max(0, o.payment)) * 100) - Math.round([...repaymentPlan.values()].reduce((sum, amount) => sum + amount, 0) * 100);
+    for (const card of paymentCards) {
+      if (remainingPaymentPennies <= 0) break;
+      const planned = repaymentPlan.get(card.name) || 0;
+      if (Math.round(card.balance * 100) > Math.round(planned * 100)) { repaymentPlan.set(card.name, money(planned + .01)); remainingPaymentPennies--; }
+    }
 
     const monthlySpending = events.filter(event => event.type === "New spending" && event.date.slice(0, 7) === iso(firstDay).slice(0, 7)).reduce((sum, event) => sum + event.amount, 0);
     if (o.fee > 0 && monthlySpending > 0) {
@@ -296,7 +304,7 @@ export function simulateCycle(
         emit(item.date, "Statement generation", item.card!.name, "Ledger", 0, "Simulated card statement", undefined, 0);
       } else if (item.kind === "oneoff") {
         const requested = Math.max(0, o.external);
-        const funded = Math.min(requested, total);
+        const funded = money(Math.min(requested, total));
         if (funded > 0) {
           emit(item.date, "One-time cash funding", "External source", "Simulated bank account", funded,
             "Explicit external funds supplied for the selected one-time payment", undefined, 0, 0, funded);
@@ -307,13 +315,21 @@ export function simulateCycle(
           let remaining = funded;
           balances.forEach((card, index) => {
             if (remaining <= 0 || balanceTotal <= 0) return;
-            const amount = index === balances.length - 1 ? remaining : Math.min(card.balance, funded * (card.balance / balanceTotal));
+            const amount = index === balances.length - 1 ? money(Math.min(card.balance, remaining)) : money(Math.min(card.balance, remaining, Math.floor(funded * (card.balance / balanceTotal) * 100) / 100));
             if (amount > 0) {
               emit(item.date, "Adjustment allocation", "Accounting adjustment", card.name, amount,
                 "Card-level allocation of the funded one-time payment", card.name, -amount, 0);
-              remaining -= amount;
+              remaining = money(remaining - amount);
             }
           });
+          // A zero-balance final card cannot absorb rounding pennies.
+          for (const card of balances) {
+            const amount = money(Math.min(card.balance, remaining));
+            if (amount <= 0) continue;
+            emit(item.date, "Adjustment allocation", "Accounting adjustment", card.name, amount,
+              "Remaining whole-penny allocation of the funded one-time payment", card.name, -amount, 0);
+            remaining = money(remaining - amount);
+          }
         }
       } else if (item.kind === "dd") {
         const card = item.card!;

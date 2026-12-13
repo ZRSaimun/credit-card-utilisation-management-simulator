@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAllocationAudit } from './allocationAudit';
-import { initialCards, summary } from './model';
+import { initialCards, summary, simulateCycle, feasibility } from './model';
 import data from './publicDemoData.json';
 
 describe('allocation illustration and accounting', () => {
@@ -46,5 +46,20 @@ describe('allocation illustration and accounting', () => {
   it('handles empty data without NaN utilisation', () => {
     expect(summary([]).util).toBe(0);
     expect(buildAllocationAudit([]).closing).toBe(0);
+  });
+  it('keeps split repayments and one-time allocations in whole pennies', () => {
+    const inputs = [{ name: 'One', provider: 'Demo', limit: 100, balance: 10, dd: 2 }, { name: 'Two', provider: 'Demo', limit: 100, balance: 10, dd: 3 }, { name: 'Empty', provider: 'Demo', limit: 100, balance: 0 }];
+    const events = simulateCycle(inputs, { start: '2026-12-01', months: 1, spend: 0, payment: 1, external: .03, fee: 0, startingCash: 1 });
+    const sum = (type: string) => Math.round(events.filter(e => e.type === type).reduce((s, e) => s + e.amount, 0) * 100) / 100;
+    expect(sum('Direct Debit')).toBe(1);
+    expect(sum('Adjustment allocation')).toBe(.03);
+    expect(events.at(-1)?.after).toBe(18.97);
+    expect(events.every(e => Math.abs(e.amount * 100 - Math.round(e.amount * 100)) < 1e-6)).toBe(true);
+  });
+  it('reconciles rounded fee events to the feasibility result', () => {
+    const events = simulateCycle(initialCards, { start: '2026-12-01', months: 2, spend: 1.23, payment: 0, external: 0, fee: 2.5 });
+    const actualFees = events.filter(e => e.type === 'Fee').reduce((s, e) => s + e.amount, 0);
+    expect(actualFees).toBe(.06);
+    expect(feasibility(initialCards, { spend: 1.23, payment: 0, external: 0, fee: 2.5, months: 2, actualFees }).closing).toBeCloseTo(events.at(-1)!.after);
   });
 });
