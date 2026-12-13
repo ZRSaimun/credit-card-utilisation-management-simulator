@@ -12,7 +12,7 @@ test("monthly import stays local, retains pennies and survives offline reload", 
   await page.locator('section[aria-labelledby="monthly-history-heading"] input[type="file"]').setInputFiles({ name: "history.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "cc-monthly-history-v1", snapshots })) });
   await expect(page.getByText("Monthly history imported. Card Management and cloud records were not changed.")).toBeVisible();
   await expect(page.getByRole("cell", { name: "£23.45", exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Not specified", exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: /January 2026/ }).getByRole("cell", { name: "Not specified", exact: true })).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await page.getByRole("button", { name: "Monthly History", exact: true }).click();

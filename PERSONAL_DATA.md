@@ -1,5 +1,11 @@
 # Current data and previous months
 
+## Public demonstration defaults
+
+On 13 December 2026 the owner explicitly authorised publishing the supplied card balances, limits and dates as demo data. `src/publicDemoData.json` now contains the November baseline and December update. A fresh visit automatically loads December into Dashboard and Cards, with November selectable and Monthly History populated. No import is required to view these public examples. November remains an earlier assignment baseline, not verified month-end statements. No account numbers, recipient email, credentials, tokens or API keys are included.
+
+Existing locally edited workspaces are preserved instead of silently reset. The month selector can reopen stored versions. All records remain Simulation Only; publishing them does not configure server emails, connect to banks or create payments.
+
 Use **Import current and previous data** above the navigation to import a private `cc-personal-data-v1` JSON file. It loads the latest snapshot into the actual Cards/Dashboard workspace and preserves complete older snapshots. It also populates Monthly History with balance comparisons. No personal dataset is embedded into this public repository.
 
 The month selector opens any saved month in the workspace. The label distinguishes current data from a historical workspace. Full card details shows credit limits, current balances, supplied available credit, statement balances, minimum payments, exact monthly payment deadlines and separate scheduled Direct Debit dates/amounts. Limit decreases are flagged when an earlier limit was supplied. Calculated limits retain their source notes. Missing values remain unspecified; a due date is never assumed to be a DD collection date.
