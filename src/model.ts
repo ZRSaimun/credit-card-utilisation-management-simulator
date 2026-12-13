@@ -9,6 +9,15 @@ export type Card = {
   apr?: number;
   fee?: number;
   notes?: string;
+  availableReported?: number;
+  statementBalance?: number;
+  paymentDueDate?: string;
+  directDebitDate?: string;
+  minimumDue?: number;
+  scheduledDirectDebitAmount?: number;
+  usualPaymentDay?: number;
+  previousLimit?: number;
+  limitSource?: string;
 };
 export type Event = {
   date: string;
@@ -47,7 +56,8 @@ export const formatGBP = (n: number) =>
   new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: "GBP",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(n);
 export function summary(cards: Card[]) {
   const limit = cards.reduce((a, c) => a + c.limit, 0),
@@ -234,7 +244,9 @@ export function simulateCycle(
     const scheduled: Scheduled[] = [];
     for (const card of state.values()) {
       if (card.statement) scheduled.push({ date: iso(card.statement), kind: "statement", card });
-      if (card.dd) scheduled.push({ date: iso(card.dd), kind: "dd", card });
+      if (card.directDebitDate) {
+        if (card.directDebitDate.slice(0, 7) === iso(1).slice(0, 7)) scheduled.push({ date: card.directDebitDate, kind: "dd", card });
+      } else if (card.dd) scheduled.push({ date: iso(card.dd), kind: "dd", card });
     }
     if (o.monthlyCashInflow && o.monthlyCashInflow > 0) {
       scheduled.push({ date: iso(Math.min(28, Math.max(1, o.incomeDay || 1))), kind: "income" });
@@ -285,7 +297,7 @@ export function simulateCycle(
       }
     }
 
-    const paymentCards = Array.from(state.values()).filter(card => card.dd);
+    const paymentCards = activeSchedule.filter(item => item.kind === "dd").map(item => item.card!);
     const paymentBalanceTotal = paymentCards.reduce((sum, card) => sum + card.balance, 0);
     const repaymentPlan = new Map(paymentCards.map(card => [
       card.name,
