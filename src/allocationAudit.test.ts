@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { buildAllocationAudit } from './allocationAudit';
+import { initialCards, summary, simulateCycle, feasibility, closingCardBalances } from './model';
+import data from './publicDemoData.json';
+
+describe('allocation illustration and accounting', () => {
+  const cards = data.versions[1].cards;
+  it('reconciles the December opening, movements and repayments', () => {
+    const audit = buildAllocationAudit(cards);
+    expect(audit.opening).toBe(20713.14);
+    expect(audit.afterTransfers).toBe(audit.opening);
+    expect(audit.transferred).toBe(1424.42);
+    expect(audit.repayment).toBe(2713.42);
+    expect(audit.closing).toBe(17999.72);
+    expect(audit.results.every(r => r.finalUtil <= 50 && r.final >= 0)).toBe(true);
+  });
+  it('shows sequential before/after values and conserves every move to the penny', () => {
+    const audit = buildAllocationAudit(cards);
+    const balances = new Map<string, number>(cards.map(c => [c.name, c.balance] as [string, number]));
+    for (const route of audit.routes) {
+      expect(route.sourceBefore).toBeCloseTo(balances.get(route.source)!);
+      expect(route.destinationBefore).toBeCloseTo(balances.get(route.destination)!);
+      expect(route.sourceBefore + route.destinationBefore).toBeCloseTo(route.sourceAfter + route.destinationAfter);
+      expect(route.sourceAfter).toBeLessThan(route.sourceBefore);
+      expect(route.destinationAfter).toBeGreaterThan(route.destinationBefore);
+      balances.set(route.source, route.sourceAfter);
+      balances.set(route.destination, route.destinationAfter);
+    }
+    expect(audit.routes[0]).toMatchObject({ amount: 58, sourceBefore: 4793.27, sourceAfter: 4735.27, destinationBefore: 1067, destinationAfter: 1125 });
+  });
+  it('retains the assignment £1,821 requirement', () => {
+    expect(buildAllocationAudit(initialCards).repayment).toBe(1821);
+  });
+  it('does not create debt or spending to fill unused headroom', () => {
+    const audit = buildAllocationAudit([{ name: 'Example', provider: 'Demo', limit: 100, balance: 10 }]);
+    expect(audit.closing).toBe(10);
+    expect(audit.routes).toHaveLength(0);
+    expect(audit.repayment).toBe(0);
+  });
+  it('rounds odd-penny limits down so no final card exceeds 50%', () => {
+    const audit = buildAllocationAudit([{ name: 'Odd', provider: 'Demo', limit: 100.01, balance: 80 }]);
+    expect(audit.closing).toBe(50);
+    expect(audit.repayment).toBe(30);
+    expect(audit.results[0].finalUtil).toBeLessThan(50);
+  });
+  it('handles empty data without NaN utilisation', () => {
+    expect(summary([]).util).toBe(0);
+    expect(buildAllocationAudit([]).closing).toBe(0);
+  });
+  it('keeps split repayments and one-time allocations in whole pennies', () => {
+    const inputs = [{ name: 'One', provider: 'Demo', limit: 100, balance: 10, dd: 2 }, { name: 'Two', provider: 'Demo', limit: 100, balance: 10, dd: 3 }, { name: 'Empty', provider: 'Demo', limit: 100, balance: 0 }];
+    const events = simulateCycle(inputs, { start: '2026-12-01', months: 1, spend: 0, payment: 1, external: .03, fee: 0, startingCash: 1 });
+    const sum = (type: string) => Math.round(events.filter(e => e.type === type).reduce((s, e) => s + e.amount, 0) * 100) / 100;
+    expect(sum('Direct Debit')).toBe(1);
+    expect(sum('Adjustment allocation')).toBe(.03);
+    expect(events.at(-1)?.after).toBe(18.97);
+    expect(events.every(e => Math.abs(e.amount * 100 - Math.round(e.amount * 100)) < 1e-6)).toBe(true);
+  });
+  it('reconciles rounded fee events to the feasibility result', () => {
+    const events = simulateCycle(initialCards, { start: '2026-12-01', months: 2, spend: 1.23, payment: 0, external: 0, fee: 2.5 });
+    const actualFees = events.filter(e => e.type === 'Fee').reduce((s, e) => s + e.amount, 0);
+    expect(actualFees).toBe(.06);
+    expect(feasibility(initialCards, { spend: 1.23, payment: 0, external: 0, fee: 2.5, months: 2, actualFees }).closing).toBeCloseTo(events.at(-1)!.after);
+  });
+  it('distinguishes the aggregate 50% ceiling from each card reaching 50%', () => {
+    const events = simulateCycle(cards, { start: '2026-12-13', months: 1, spend: 0, payment: 0, external: 2713.42, fee: 0 });
+    const closing = closingCardBalances(cards, events);
+    expect(summary(closing).balance).toBe(17999.72);
+    expect(closing.some(c => c.balance > c.limit / 2)).toBe(true);
+  });
+});

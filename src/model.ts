@@ -1,3 +1,4 @@
+import { buildAllocationAudit } from "./allocationAudit";
 import { offerExport } from "./fileExport";
 export type Card = {
   name: string;
@@ -60,16 +61,16 @@ export const formatGBP = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 export function summary(cards: Card[]) {
-  const limit = cards.reduce((a, c) => a + c.limit, 0),
-    balance = cards.reduce((a, c) => a + c.balance, 0),
+  const limit = cards.reduce((a, c) => a + Math.round(c.limit * 100), 0) / 100,
+    balance = cards.reduce((a, c) => a + Math.round(c.balance * 100), 0) / 100,
     target = limit * 0.5;
   return {
     limit,
     balance,
     target,
     available: limit - balance,
-    util: +((balance / limit) * 100).toFixed(2),
-    diff: Math.max(0, balance - target),
+    util: limit > 0 ? +((balance / limit) * 100).toFixed(2) : 0,
+    diff: Math.max(0, Math.ceil(Math.round(balance * 100) - target * 100 - 1e-7) / 100),
     above: cards.filter((c) => c.balance > c.limit * 0.5).length,
     below: cards.filter((c) => c.balance <= c.limit * 0.5).length,
   };
@@ -84,46 +85,30 @@ export function allocation(cards: Card[]) {
       target,
       reduce,
       result: c.balance - reduce,
-      util: ((c.balance - reduce) / c.limit) * 100,
+      util: c.limit > 0 ? ((c.balance - reduce) / c.limit) * 100 : 0,
     };
   });
 }
 export function planTransfersToFiftyPercent(cards: Card[]) {
-  const targets = cards.map(card => ({
-    name: card.name,
-    balance: card.balance,
-    target: card.limit * 0.5,
-    excess: Math.max(0, card.balance - card.limit * 0.5),
-    room: Math.max(0, card.limit * 0.5 - card.balance),
-  }));
-  const donors = targets.filter(card => card.excess > 0).map(card => ({ ...card }));
-  const receivers = targets.filter(card => card.room > 0).map(card => ({ ...card }));
-  const transfers: Array<{ source: string; destination: string; amount: number }> = [];
-  let i = 0, j = 0;
-  while (i < donors.length && j < receivers.length) {
-    const amount = Math.min(donors[i].excess, receivers[j].room);
-    if (amount > 0) {
-      transfers.push({ source: donors[i].name, destination: receivers[j].name, amount });
-      donors[i].excess -= amount;
-      receivers[j].room -= amount;
-    }
-    if (donors[i].excess <= 0.005) i++;
-    if (receivers[j].room <= 0.005) j++;
-  }
-  const repayments = donors.filter(card => card.excess > 0.005).map(card => ({ card: card.name, amount: card.excess }));
-  const transferTotal = transfers.reduce((sum, transfer) => sum + transfer.amount, 0);
-  const repaymentTotal = repayments.reduce((sum, repayment) => sum + repayment.amount, 0);
+  const audit = buildAllocationAudit(cards);
   return {
-    transfers,
-    repayments,
-    transferTotal,
-    repaymentTotal,
-    totalExcess: targets.reduce((sum, card) => sum + card.excess, 0),
-    availableRoom: targets.reduce((sum, card) => sum + card.room, 0),
+    transfers: audit.routes,
+    repayments: audit.results.filter(r => r.repayment > 0).map(r => ({ card: r.name, amount: r.repayment })),
+    transferTotal: audit.transferred, repaymentTotal: audit.repayment,
+    totalExcess: Math.round(cards.reduce((sum, c) => sum + Math.max(0, c.balance - c.limit / 2), 0) * 100) / 100,
+    availableRoom: Math.round(cards.reduce((sum, c) => sum + Math.max(0, c.limit / 2 - c.balance), 0) * 100) / 100,
   };
 }
 export function totalFees(spend: number, fee: number, months: number) {
   return (spend * months * fee) / 100;
+}
+export function closingCardBalances(cards: Card[], events: Event[]) {
+  return cards.map(card => {
+    const last = [...events].reverse().find(event =>
+      (event.source === card.name || event.destination === card.name) && typeof (event as Event & { cardAfter?: number }).cardAfter === "number");
+    const balance = last ? (last as Event & { cardAfter: number }).cardAfter : card.balance;
+    return { ...card, balance };
+  });
 }
 export function feasibility(
   cards: Card[],
@@ -133,10 +118,11 @@ export function feasibility(
     payment: number;
     fee: number;
     months: number;
+    actualFees?: number;
   },
 ) {
   const open = summary(cards).balance,
-    fees = totalFees(o.spend, o.fee, o.months),
+    fees = o.actualFees ?? totalFees(o.spend, o.fee, o.months),
     closing =
       open + o.spend * o.months + fees - o.payment * o.months - o.external;
   let label = "FEASIBLE",
@@ -156,7 +142,7 @@ export function feasibility(
     ok,
     closing,
     fees,
-    detail: `Opening ${formatGBP(open)} + spending ${formatGBP(o.spend * o.months)} + fees ${formatGBP(fees)} − repayments ${formatGBP(o.payment * o.months)} − adjustment ${formatGBP(o.external)} = ${formatGBP(closing)}.`,
+    detail: `Opening ${formatGBP(open)} + spending ${formatGBP(o.spend * o.months)} + fees ${formatGBP(fees)} − repayments ${formatGBP(o.payment * o.months)} − one-time external payment ${formatGBP(o.external)} = ${formatGBP(closing)}.`,
   };
 }
 export function simulateCycle(
@@ -177,6 +163,7 @@ export function simulateCycle(
   // All card repayments must be funded from the simulated cash account.
   // Internal transfers conserve total debt; cash income and repayments are
   // represented as separate, auditable ledger events.
+  const money = (amount: number) => Math.round(amount * 100) / 100;
   const events: Event[] = [];
   const state = new Map(cards.map((c) => [c.name, { ...c }]));
   const limit = summary(cards).limit;
@@ -199,15 +186,15 @@ export function simulateCycle(
     const cashBefore = cashBalance;
     const card = cardName ? state.get(cardName) : undefined;
     const cardBefore = card?.balance;
-    if (card) card.balance = Math.max(0, card.balance + delta);
-    total = Math.max(0, total + totalDelta);
-    cashBalance = Math.max(0, cashBalance + cashDelta);
+    if (card) card.balance = money(Math.max(0, card.balance + delta));
+    total = money(Math.max(0, total + totalDelta));
+    cashBalance = money(Math.max(0, cashBalance + cashDelta));
     events.push({
       date,
       type,
       source,
       destination,
-      amount: Math.max(0, amount),
+      amount: money(Math.max(0, amount)),
       reason,
       before,
       after: total,
@@ -301,14 +288,21 @@ export function simulateCycle(
     const paymentBalanceTotal = paymentCards.reduce((sum, card) => sum + card.balance, 0);
     const repaymentPlan = new Map(paymentCards.map(card => [
       card.name,
-      Math.min(card.balance, paymentBalanceTotal > 0 ? Math.max(0, o.payment) * (card.balance / paymentBalanceTotal) : 0),
+      Math.min(card.balance, paymentBalanceTotal > 0 ? Math.floor(Math.min(paymentBalanceTotal, Math.max(0, o.payment)) * (card.balance / paymentBalanceTotal) * 100) / 100 : 0),
     ]));
+    // Distribute remaining pennies without exceeding the budget or any balance.
+    let remainingPaymentPennies = Math.round(Math.min(paymentBalanceTotal, Math.max(0, o.payment)) * 100) - Math.round([...repaymentPlan.values()].reduce((sum, amount) => sum + amount, 0) * 100);
+    for (const card of paymentCards) {
+      if (remainingPaymentPennies <= 0) break;
+      const planned = repaymentPlan.get(card.name) || 0;
+      if (Math.round(card.balance * 100) > Math.round(planned * 100)) { repaymentPlan.set(card.name, money(planned + .01)); remainingPaymentPennies--; }
+    }
 
     const monthlySpending = events.filter(event => event.type === "New spending" && event.date.slice(0, 7) === iso(firstDay).slice(0, 7)).reduce((sum, event) => sum + event.amount, 0);
     if (o.fee > 0 && monthlySpending > 0) {
-      const fee = monthlySpending * o.fee / 100;
+      const fee = Math.round(monthlySpending * o.fee) / 100;
       const chargedCard = Array.from(state.values()).find(card => card.balance > 0);
-      emit(iso(firstDay), "Fee", "Transfer facility", chargedCard?.name || "Cards", fee, `Configured simulation fee on accepted spending${chargedCard && chargedCard.balance + fee > chargedCard.limit ? "; exceeds credit limit — flagged" : ""}`, chargedCard?.name, fee);
+      emit(iso(firstDay), "Fee", "Transfer facility", chargedCard?.name || "Cards", fee, `Scenario fee assumption on accepted spending (not an actual balance-transfer fee)${chargedCard && chargedCard.balance + fee > chargedCard.limit ? "; exceeds credit limit — flagged" : ""}`, chargedCard?.name, fee);
     }
     for (const item of activeSchedule) {
       if (item.kind === "income") {
@@ -318,7 +312,7 @@ export function simulateCycle(
         emit(item.date, "Statement generation", item.card!.name, "Ledger", 0, "Simulated card statement", undefined, 0);
       } else if (item.kind === "oneoff") {
         const requested = Math.max(0, o.external);
-        const funded = Math.min(requested, total);
+        const funded = money(Math.min(requested, total));
         if (funded > 0) {
           emit(item.date, "One-time cash funding", "External source", "Simulated bank account", funded,
             "Explicit external funds supplied for the selected one-time payment", undefined, 0, 0, funded);
@@ -329,13 +323,21 @@ export function simulateCycle(
           let remaining = funded;
           balances.forEach((card, index) => {
             if (remaining <= 0 || balanceTotal <= 0) return;
-            const amount = index === balances.length - 1 ? remaining : Math.min(card.balance, funded * (card.balance / balanceTotal));
+            const amount = index === balances.length - 1 ? money(Math.min(card.balance, remaining)) : money(Math.min(card.balance, remaining, Math.floor(funded * (card.balance / balanceTotal) * 100) / 100));
             if (amount > 0) {
               emit(item.date, "Adjustment allocation", "Accounting adjustment", card.name, amount,
                 "Card-level allocation of the funded one-time payment", card.name, -amount, 0);
-              remaining -= amount;
+              remaining = money(remaining - amount);
             }
           });
+          // A zero-balance final card cannot absorb rounding pennies.
+          for (const card of balances) {
+            const amount = money(Math.min(card.balance, remaining));
+            if (amount <= 0) continue;
+            emit(item.date, "Adjustment allocation", "Accounting adjustment", card.name, amount,
+              "Remaining whole-penny allocation of the funded one-time payment", card.name, -amount, 0);
+            remaining = money(remaining - amount);
+          }
         }
       } else if (item.kind === "dd") {
         const card = item.card!;
@@ -390,6 +392,8 @@ export function downloadBlob(
 }
 export function buildReport(cards: Card[], status: any, events: Event[] = [], adjustment = 0) {
   const s = summary(cards);
-  return `CREDIT CARD UTILISATION MANAGEMENT SIMULATOR\nSIMULATION ONLY\n\nEXECUTIVE SUMMARY\nTotal limit: ${formatGBP(s.limit)}\nTotal balance: ${formatGBP(s.balance)}\nUtilisation: ${s.util}%\n50% target: ${formatGBP(s.target)}\nDifference: ${formatGBP(s.diff)}\nCards above 50%: ${s.above}\n\nFEASIBILITY\n${status.label}\n${status.detail}\n\nASSUMPTIONS\nTransfer fee default: 0%\nExternal payment during recurring cycle: £0\nCurrent 50% gap: ${formatGBP(s.diff)}\nOne-time adjustment modelled: ${formatGBP(adjustment)}\nMissing dates are never guessed.\n\nACCOUNTING RECONCILIATION\nOpening debt + new spending + fees - simulated repayments - external payments - approved adjustments = closing debt.\n\nEVENTS\n${events.map((e) => `${e.date} | ${e.type} | ${e.amount} | ${e.reason}`).join("\n")}`;
+  const audit = buildAllocationAudit(cards);
+  const allocationReport = `\n\nALLOCATION ILLUSTRATION (0% FEES; NOT APPLIED TO MONTHLY CYCLE)\n${audit.routes.map(r => `${r.source}: debt decreases ${formatGBP(r.sourceBefore)} to ${formatGBP(r.sourceAfter)}; ${r.destination}: debt increases ${formatGBP(r.destinationBefore)} to ${formatGBP(r.destinationAfter)}; moved ${formatGBP(r.amount)}`).join("\n")}\nAfter transfers: ${formatGBP(audit.afterTransfers)} (unchanged). Separate repayment needed: ${formatGBP(audit.repayment)}. Closing after that repayment: ${formatGBP(audit.closing)}.\n\nCARD RECONCILIATION\n${audit.results.map(r => `${r.name}: opening ${formatGBP(r.opening)} - debt moved away ${formatGBP(r.movedOut)} + debt added ${formatGBP(r.movedIn)} - repayment ${formatGBP(r.repayment)} = final ${formatGBP(r.final)} (${r.finalUtil.toFixed(2)}%).`).join("\n")}`;
+  return `CREDIT CARD UTILISATION MANAGEMENT SIMULATOR\nSIMULATION ONLY\n\nEXECUTIVE SUMMARY\nTotal limit: ${formatGBP(s.limit)}\nTotal balance: ${formatGBP(s.balance)}\nUtilisation: ${s.util}%\n50% target: ${formatGBP(s.target)}\nDifference: ${formatGBP(s.diff)}\nCards above 50%: ${s.above}\n\nFEASIBILITY\n${status.label}\n${status.detail}\n\nASSUMPTIONS\nAllocation transfer fee default: 0%. Monthly scenario fee, when configured, applies to accepted spending. Interest excluded.\nExternal payment during recurring cycle: £0\nCurrent 50% gap: ${formatGBP(s.diff)}\nOne-time adjustment modelled: ${formatGBP(adjustment)}\nMissing dates are never guessed.\n\nACCOUNTING RECONCILIATION\nOpening debt + new spending + fees - simulated repayments - external payments - approved adjustments = closing debt.${allocationReport}\n\nEVENTS\n${events.map((e) => `${e.date} | ${e.type} | ${e.amount} | ${e.reason}`).join("\n")}`;
 }
 
