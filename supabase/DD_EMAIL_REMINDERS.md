@@ -1,5 +1,7 @@
 # Automatic email reminders
 
+**Live status verified 13 December 2026:** the Credit account now accesses the correct project. The canonical personal function is `card-reminders`; its single daily cron, December deadlines and one inbox-delivered test have been verified. See [PAYMENT_DEADLINE_REMINDERS.md](PAYMENT_DEADLINE_REMINDERS.md) for the current implementation and evidence. Earlier blocked/deployment notes below are historical and must not be treated as the current live state.
+
 For the new **14-day, previous-day and deadline-day** engine using verified monthly payment deadlines and separate DD collection dates, see [PAYMENT_DEADLINE_REMINDERS.md](PAYMENT_DEADLINE_REMINDERS.md). It is not live or scheduled merely because its source is committed. Do not run overlapping reminder schedules.
 
 ## Provider guidance (reviewed 12 December 2026)

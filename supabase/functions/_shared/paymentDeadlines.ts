@@ -1,4 +1,4 @@
-import { providerGuidance } from "./providerGuidance.ts";
+import { providerGuidance, REVIEWED_ON } from "./providerGuidance.ts";
 
 export type Deadline = {
   id: string; recipient_id: string; card_name: string; due_date: string;
@@ -27,12 +27,13 @@ export function reminderLead(deadline: Deadline, today: string): LeadDays | null
 export function deliveryKey(deadline: Deadline, lead: LeadDays) {
   return `deadline-v1/${deadline.id}/${deadline.due_date}/${deadline.event_kind}/${lead}`;
 }
-export function deadlineEmail(deadline: Deadline, lead: LeadDays) {
+export function deadlineEmail(deadline: Deadline, lead: LeadDays, now = new Date()) {
   const card = deadline.card_name.replace(/[\r\n\x00-\x1f]/g, " ").slice(0, 100);
   const dd = deadline.event_kind === "direct_debit";
   const event = dd ? "Direct Debit collection" : "payment deadline";
   const when = lead === 0 ? "TODAY" : lead === 1 ? "TOMORROW" : "IN 14 DAYS";
   const source = providerGuidance(card);
+  const researchAge = (now.getTime() - Date.parse(`${REVIEWED_ON}T00:00:00Z`)) / 86400000;
   const text = [
     `${card}: ${event} ${when} (${deadline.due_date}).`,
     "This reminder uses a date you recorded from your statement or collection notice. Verify the latest statement for the actual amount and date; the app cannot see whether a payment has cleared.",
@@ -43,6 +44,7 @@ export function deadlineEmail(deadline: Deadline, lead: LeadDays) {
       ? "Amex warns that additional payments within four working days before a scheduled Direct Debit may result in duplicate payments. Check the collection before making an extra payment.\nhttps://www.americanexpress.com/en-gb/customer-service/payments-and-billings/faq.manual-payment.html"
       : "Manual payments close to a scheduled Direct Debit may not stop or reduce the collection. Check with your provider before paying twice.",
     ...(source ? [`Official provider guidance: ${source.url}`] : []),
+    ...(source && researchAge >= 0 && researchAge <= 90 ? [`Optional credit-limit information (reviewed ${REVIEWED_ON}; not a payment instruction): ${source.tip} An increase is not guaranteed and does not reduce debt. Do not spend extra or make repeated applications to chase a higher limit.`] : []),
     /paypal/i.test(card) ? "PayPal Credit: check the payment due date and minimum payment in your current PayPal Credit statement.\nhttps://www.paypal.com/uk/digital-wallet/ways-to-pay/credit-services/faqs" : "",
     "No payment has been made or authorised. No bank connection, credit application or card-to-card payment is created. This reminder is not confirmation that money is owed or overdue. Email priority flags do not guarantee inbox delivery or a phone alert.",
   ].filter(Boolean).join("\n\n");
@@ -77,7 +79,9 @@ export async function handleDeadlineReminders(request: Request, deps: Dependenci
     return response;
   };
   try {
-    const recipients: { id: string; email: string }[] = await (await rest("reminder_recipients?enabled=eq.true&select=id,email")).json();
+    const allRecipients: { id: string; email: string }[] = await (await rest("reminder_recipients?enabled=eq.true&select=id,email")).json();
+    const personalRecipient = deps.env("PERSONAL_REMINDER_EMAIL");
+    const recipients = personalRecipient ? allRecipients.filter(item => item.email.toLowerCase() === personalRecipient.toLowerCase()) : allRecipients;
     const deadlines: Deadline[] = await (await rest(`payment_reminder_deadlines?enabled=eq.true&verified=eq.true&user_marked_resolved=eq.false&due_date=gte.${today}&select=*`)).json();
     let matched = 0, sent = 0, skipped = 0;
     for (const deadline of deadlines) {
@@ -92,7 +96,7 @@ export async function handleDeadlineReminders(request: Request, deps: Dependenci
       const response = await deps.fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json", "Idempotency-Key": deliveryKey(deadline, lead) },
-        body: JSON.stringify({ from: sender, to: [recipient.email], ...deadlineEmail(deadline, lead) }),
+        body: JSON.stringify({ from: sender, to: [recipient.email], ...deadlineEmail(deadline, lead, deps.now) }),
       });
       if (!response.ok) throw new Error("Email provider did not accept reminder");
       const accepted = await response.json();

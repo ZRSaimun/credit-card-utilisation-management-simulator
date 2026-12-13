@@ -1,3 +1,4 @@
+-- Applied to the Credit project as migration 20261213023029.
 -- Explicit statement/collection dates only: never infer next month's deadline.
 create table public.payment_reminder_deadlines (
   id uuid primary key default gen_random_uuid(),

@@ -1,6 +1,16 @@
 # Urgent statement deadline reminders
 
-Status: implementation and tests only. No live deployment, recipient enrollment, schedule or email delivery has been verified. Supabase denied access to the existing `card-reminders` function. Do not replace that live function or enable a second overlapping schedule without inspecting it first.
+## Live pilot status — verified 13 December 2026
+
+The **Credit** Supabase connection accesses the intended project; the earlier Primary connection did not. The existing `card-reminders` function has been updated in place with the tested personal-pilot wrapper. The original single daily cron job is retained at `0 8 * * *` UTC (08:00 GMT / 09:00 BST), with its existing Vault-held authentication secret. No second schedule is enabled.
+
+The live database contains eleven user-supplied December payment deadlines plus the separate Amex DD collection date. Four matching prior 14-day acceptances were carried into the new per-offset ledger; all five original legacy records were preserved, including the older Aqua date as audit history rather than a current deadline. Future months require confirmed statement/collection dates and are not guessed. Minimum payment/DD amounts are not inferred.
+
+One setup test was accepted by Resend and verified in the authorised recipient's Gmail INBOX on 13 December. Gmail reported DKIM, SPF and DMARC passing for the configured tripbhai.co.uk sender. Repeating the identical request replayed the same provider ID without a second email. Bad-secret HTTP access returned 401; authenticated dry-run and live-mode invocations returned 200 with zero matched events on the verification date. The sending key cannot read Resend domain/receipt metadata (HTTP 401); inbox verification supplied the actual delivery evidence. Existing working secrets were reused without reading or printing their values; no DNS records or bank/payment settings were changed.
+
+Use **card-reminders** for the personal pilot. The separate `payment-deadline-reminders` and older `send-dd-reminders` examples are not additional active schedules. The old access-blocked notes elsewhere in historical documentation are superseded by this verified status. A deployment or acceptance record does not guarantee every future email delivery; monitor cron HTTP results and inbox delivery. The daily job must run after any newly supplied month has been entered privately in the server tables; browser/demo edits do not update those tables automatically.
+
+The instructions below describe deployment mechanics and limitations; the access and sender blocker was resolved using the Credit connection.
 
 ## Dates and messages
 
