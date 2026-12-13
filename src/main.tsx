@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HomeScreenApp } from "./components/HomeScreenApp";
+import { MonthlyHistory } from "./components/MonthlyHistory";
 import { Capacitor } from "@capacitor/core";
 import { offerExport } from "./fileExport";
 import { calculateTransfer } from "./transferPreview";
@@ -583,6 +584,7 @@ function App() {
       {!presentationMode && <nav aria-label="Simulator sections">
         {[
           "Dashboard",
+          "Monthly History",
           "Cards",
           "Allocation",
           "Monthly Cycle",
@@ -602,6 +604,7 @@ function App() {
           </button>
         ))}
       </nav>}
+      {tab === "Monthly History" && <MonthlyHistory cards={cards} />}
       {tab === "Dashboard" && (
         <>
           <section className="dashboard-hero">
