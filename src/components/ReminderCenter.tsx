@@ -80,6 +80,6 @@ export default function ReminderCenter({ cards }: { cards: Card[] }) {
     <table><thead><tr><th>Card</th><th>Event</th><th>Recorded date</th><th>Reminder date</th><th>Amount</th></tr></thead><tbody>{schedule.map(({ card, date, kind }) => { const reminder = new Date(date); reminder.setUTCDate(reminder.getUTCDate() - settings.leadDays); return <tr key={card.name + kind}><td>{card.name}</td><td>{kind}</td><td>{dateLabel(date)}</td><td>{dateLabel(reminder)}</td><td>Check statement</td></tr>; })}</tbody></table>
     <h3>Preview history</h3>
     {history.length ? <ul>{history.map(item => <li key={item}>{item}</li>)}</ul> : <p className="muted">No preview reminders generated yet.</p>}
-    <p className="muted"><b>Live email note:</b> these device settings do not configure server email scheduling. The scheduled server reminder can email the configured recipient after the sending domain is verified. The browser cannot securely send Resend mail by itself.</p>
+    <p className="muted"><b>Live email note:</b> the personal server reminder was configured and a test inbox delivery verified on 13 December 2026. It checks recorded statement dates daily at 08:00 UTC for 14-day, previous-day and deadline-day alerts. These device settings do not update the server schedule or dates; future months require confirmed dates. The browser does not send mail itself.</p>
   </section>;
 }

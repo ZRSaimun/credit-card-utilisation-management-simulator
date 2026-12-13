@@ -6,6 +6,14 @@ const env = (name: string) => ({ REMINDER_CRON_SECRET: secret, SUPABASE_URL: "ht
 const request = (dryRun: boolean, credential = secret) => new Request("https://example.invalid", { method: "POST", headers: { "x-reminder-secret": credential }, body: JSON.stringify({ dryRun }) });
 
 describe("verified statement deadline reminders", () => {
+  it("keeps sourced provider tips separate and expires old research", () => {
+    const fresh = deadlineEmail({ ...deadline, card_name: "M&S Bank" }, 1, new Date("2026-12-13"));
+    expect(fresh.text).toContain("Optional credit-limit information");
+    expect(fresh.text).toContain("hard credit search");
+    const old = deadlineEmail({ ...deadline, card_name: "M&S Bank" }, 1, new Date("2027-06-01"));
+    expect(old.text).not.toContain("Optional credit-limit information");
+    expect(old.text).toContain("Official provider guidance");
+  });
   it.each([["2026-12-01", 14], ["2026-12-14", 1], ["2026-12-15", 0], ["2026-12-13", null], ["2026-12-16", null]] as const)("schedules %s with offset %s", (today, lead) => expect(reminderLead(deadline, today)).toBe(lead));
   it("uses calendar days across months and leap years", () => {
     expect(reminderLead({ ...deadline, due_date: "2027-01-01" }, "2026-12-31")).toBe(1);
