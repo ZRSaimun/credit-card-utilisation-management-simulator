@@ -13,4 +13,6 @@ ios/**/xcuserdata
 *.mobileprovision
 *.ipa
 *.xcarchive
+test-results
+playwright-report
 

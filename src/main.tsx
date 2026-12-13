@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { HomeScreenApp } from "./components/HomeScreenApp";
 import { Capacitor } from "@capacitor/core";
 import { offerExport } from "./fileExport";
 import { calculateTransfer } from "./transferPreview";
@@ -578,6 +579,7 @@ function App() {
         </div>
         <div className="header-actions"><button className="theme-toggle" onClick={()=>setDarkMode(v=>!v)} aria-label="Toggle colour theme">{darkMode ? "☀ Light" : "◐ Dark"}</button><button className="theme-toggle" onClick={()=>{setPresentationMode(v=>!v);track("simulation_started", {mode: "presentation"});}}>{presentationMode ? "Exit presentation" : "Presentation mode"}</button>{clerkPublishableKey && <><AuthButton /><UpgradeButton /></>}<span className="badge">SIMULATION ONLY</span></div>
       </header>
+      {!presentationMode && <HomeScreenApp />}
       {!presentationMode && <nav aria-label="Simulator sections">
         {[
           "Dashboard",
