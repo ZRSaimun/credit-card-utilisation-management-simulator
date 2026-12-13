@@ -1,5 +1,7 @@
 # Automatic email reminders
 
+For the new **14-day, previous-day and deadline-day** engine using verified monthly payment deadlines and separate DD collection dates, see [PAYMENT_DEADLINE_REMINDERS.md](PAYMENT_DEADLINE_REMINDERS.md). It is not live or scheduled merely because its source is committed. Do not run overlapping reminder schedules.
+
 ## Provider guidance (reviewed 12 December 2026)
 
 `_shared/providerGuidance.ts` adds official UK provider guidance to each matching reminder, including the source URL and research date. Tips are deduplicated by provider when several cards share a due date. No payment amount, account eligibility, approved limit or credit score is inferred. M&S's hard-search warning is included. Detailed tips expire after 90 days and are replaced with a request to check the official page until the research is reviewed again. This is curated research, not an automatic live web search on each send.
