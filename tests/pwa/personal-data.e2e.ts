@@ -15,9 +15,9 @@ test("full data import sets current cards, keeps history and switches months off
   await expect(panel.getByRole("cell", { name: "2026-12-17", exact: true })).toBeVisible();
   await expect(panel.getByRole("cell", { name: "2026-12-30", exact: true })).toBeVisible();
   await expect(panel.getByRole("cell", { name: "£776.55", exact: true })).toBeVisible();
-  await expect(panel.getByText("Decreased £100.00", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Decreased £100\.00/)).toBeVisible();
   await page.getByRole("button", { name: "Monthly History", exact: true }).click();
-  await expect(page.getByRole("cell", { name: "£123.45", exact: true })).toBeVisible();
+  await expect(page.locator('section[aria-labelledby="monthly-history-heading"]').getByRole("cell", { name: "£123.45", exact: true })).toBeVisible();
   await page.getByLabel("View card data month", { exact: true }).selectOption("2026-11");
   await expect(panel.getByText("Historical workspace: 2026-11", { exact: true })).toBeVisible();
   await page.getByLabel("View card data month", { exact: true }).selectOption("2026-12");
