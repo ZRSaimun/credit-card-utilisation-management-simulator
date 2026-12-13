@@ -2,6 +2,8 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "rea
 import { createRoot } from "react-dom/client";
 import { HomeScreenApp } from "./components/HomeScreenApp";
 import { MonthlyHistory } from "./components/MonthlyHistory";
+import { DataVersions } from "./components/DataVersions";
+import { readWorkspace, WORKSPACE_KEY } from "./personalData";
 import { Capacitor } from "@capacitor/core";
 import { offerExport } from "./fileExport";
 import { calculateTransfer } from "./transferPreview";
@@ -101,7 +103,11 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren<{}>, { ha
 }
 
 function App() {
-  const [cards, setCards] = useState<Card[]>(initialCards);
+  const [cards, setCards] = useState<Card[]>(() => readWorkspace()?.cards || initialCards);
+  useEffect(() => {
+    const workspace = readWorkspace();
+    if (workspace) { try { localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ ...workspace, cards })); } catch { /* Existing saved snapshots remain available for recovery. */ } }
+  }, [cards]);
   const [darkMode, setDarkMode] = useState(false);
   const [presentationMode, setPresentationMode] = useState(false);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
@@ -180,7 +186,11 @@ function App() {
   const chartData = useMemo(() => cards.map((c) => ({ name: c.name.replace("Capital One ", "CO "), utilisation: +(c.balance / c.limit * 100).toFixed(1) })), [cards]);
   const scenarioData = useMemo(() => [{ name: "Current", balance: s.balance }, { name: "50% target", balance: s.target }, { name: "Every card ≤50%", balance: a.reduce((sum,item)=>sum+item.result,0) }, { name: "30% target", balance: s.limit*.3 }, { name: "25% target", balance: s.limit*.25 }, { name: "After 50% gap payment", balance: s.target }], [s,a]);
   const cardDateEvents = useMemo(() => [
-    ...cards.flatMap(c => [{ day:c.statement, type:"Statement", card:c.name }, { day:c.dd, type:"Direct Debit", card:c.name }].filter(x=>x.day).map(x=>({ ...x, date:"Day " + x.day }))),
+    ...cards.flatMap(c => [
+      ...(c.statement ? [{ day:c.statement, type:"Statement (usual day)", card:c.name, date:"Day " + c.statement }] : []),
+      ...(c.paymentDueDate ? [{ day:Number(c.paymentDueDate.slice(-2)), type:"Payment deadline", card:c.name, date:c.paymentDueDate }] : []),
+      ...(c.directDebitDate ? [{ day:Number(c.directDebitDate.slice(-2)), type:"Direct Debit collection", card:c.name, date:c.directDebitDate }] : c.dd ? [{ day:c.dd, type:"Previously recorded DD day — verify", card:c.name, date:"Day " + c.dd }] : []),
+    ]),
     ...(cashBudget > 0 ? [{ day:paydayDay, type:"Cash inflow", card:"Simulated payment account", date:"Day " + paydayDay }] : []),
   ].sort((x,y)=>(x.day as number)-(y.day as number)), [cards, cashBudget, paydayDay]);
   const transferPreview = useMemo(() => {
@@ -581,6 +591,7 @@ function App() {
         <div className="header-actions"><button className="theme-toggle" onClick={()=>setDarkMode(v=>!v)} aria-label="Toggle colour theme">{darkMode ? "☀ Light" : "◐ Dark"}</button><button className="theme-toggle" onClick={()=>{setPresentationMode(v=>!v);track("simulation_started", {mode: "presentation"});}}>{presentationMode ? "Exit presentation" : "Presentation mode"}</button>{clerkPublishableKey && <><AuthButton /><UpgradeButton /></>}<span className="badge">SIMULATION ONLY</span></div>
       </header>
       {!presentationMode && <HomeScreenApp />}
+      {!presentationMode && <DataVersions cards={cards} onLoad={setCards} />}
       {!presentationMode && <nav aria-label="Simulator sections">
         {[
           "Dashboard",
@@ -803,12 +814,14 @@ function App() {
               </div>
             </div>
           )}
-          {!cards.length ? <div className="empty-state"><h3>No simulated cards yet</h3><p className="muted">Add a card to begin comparing utilisation against the 50% target.</p><button onClick={() => { setEdit(empty); setEditMessage(""); }}>Add your first card</button></div> : <table>
+          {!cards.length ? <div className="empty-state"><h3>No simulated cards yet</h3><p className="muted">Add a card to begin comparing utilisation against the 50% target.</p><button onClick={() => { setEdit(empty); setEditMessage(""); }}>Add your first card</button></div> : <div className="table-scroll"><table>
             <thead>
               <tr>
                 <th>Card</th>
                 <th>Limit</th>
                 <th>Balance</th>
+                <th>Available</th>
+                <th>Payment deadline</th>
                 <th>Statement</th>
                 <th>DD</th>
                 <th>Utilisation</th>
@@ -823,10 +836,12 @@ function App() {
                     <b>{c.name}</b>
                     <small>{c.provider}</small>
                   </td>
-                  <td>{formatGBP(c.limit)}</td>
+                  <td>{formatGBP(c.limit)}{c.previousLimit !== undefined && c.limit < c.previousLimit && <small>Decreased by {formatGBP(c.previousLimit - c.limit)}</small>}{c.limitSource && <small>{c.limitSource}</small>}</td>
                   <td>{formatGBP(c.balance)}</td>
+                  <td>{formatGBP(c.availableReported ?? c.limit - c.balance)}</td>
+                  <td>{c.paymentDueDate || (c.usualPaymentDay ? `Usual day ${c.usualPaymentDay}; confirm` : "Not supplied")}</td>
                   <td>{c.statement ?? "Missing"}</td>
-                  <td>{c.dd ?? "Missing"}</td>
+                  <td>{c.directDebitDate || c.dd || "Not supplied"}</td>
                   <td>
                     <span
                       className={
@@ -852,7 +867,7 @@ function App() {
                 </tr>
               ))}
             </tbody>
-          </table>}
+          </table></div>}
         </section>
       )}
       {tab === "Allocation" && (

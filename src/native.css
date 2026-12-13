@@ -6,6 +6,7 @@
 .home-screen-app { margin: 0 0 16px; padding: 12px 16px; border: 1px solid #ccd9df; border-radius: 14px; background: #f5faf8; color: #172033; font-size: .85rem; }
 .home-screen-app .actions { margin: 0; }
 section[aria-labelledby="monthly-history-heading"] .table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
 .home-screen-app button { min-height: 44px; }
 .dark-mode .home-screen-app { background: #152331; color: #e3edf0; border-color: #38515d; }
 @media (display-mode: standalone) {
