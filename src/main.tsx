@@ -4,6 +4,7 @@ import { HomeScreenApp } from "./components/HomeScreenApp";
 import { MonthlyHistory } from "./components/MonthlyHistory";
 import { DataVersions } from "./components/DataVersions";
 import { readWorkspace, WORKSPACE_KEY } from "./personalData";
+import { bootstrapPublicDemo } from "./publicDemo";
 import { Capacitor } from "@capacitor/core";
 import { offerExport } from "./fileExport";
 import { calculateTransfer } from "./transferPreview";
@@ -103,7 +104,7 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren<{}>, { ha
 }
 
 function App() {
-  const [cards, setCards] = useState<Card[]>(() => readWorkspace()?.cards || initialCards);
+  const [cards, setCards] = useState<Card[]>(() => bootstrapPublicDemo().cards);
   useEffect(() => {
     const workspace = readWorkspace();
     if (workspace) { try { localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ ...workspace, cards })); } catch { /* Existing saved snapshots remain available for recovery. */ } }

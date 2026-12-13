@@ -1,0 +1,235 @@
+{
+  "format": "cc-personal-data-v1",
+  "currentMonth": "2026-12",
+  "versions": [
+    {
+      "month": "2026-11",
+      "asOf": null,
+      "source": "Public demo dataset, published with your approval on 13 December 2026. Earlier supplied assignment baseline, assigned to November at your request. Exact observation date and November statements were not verified.",
+      "cards": [
+        {
+          "name": "Capital One A",
+          "provider": "Capital One",
+          "limit": 2250,
+          "balance": 0,
+          "statement": 28,
+          "dd": 20,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Capital One B",
+          "provider": "Capital One",
+          "limit": 1000,
+          "balance": 645,
+          "statement": 22,
+          "dd": 15,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Barclays Rewards",
+          "provider": "Barclays",
+          "limit": 300,
+          "balance": 35,
+          "statement": 5,
+          "dd": 30,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Santander A",
+          "provider": "Santander",
+          "limit": 3300,
+          "balance": 2006,
+          "dd": 1,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Santander B",
+          "provider": "Santander",
+          "limit": 6800,
+          "balance": 4900,
+          "dd": 23,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Aqua A",
+          "provider": "Aqua",
+          "limit": 3450,
+          "balance": 0,
+          "statement": 7,
+          "dd": 25,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "M&S Bank",
+          "provider": "M&S",
+          "limit": 5400,
+          "balance": 4415,
+          "statement": 14,
+          "dd": 10,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "NatWest",
+          "provider": "NatWest",
+          "limit": 4200,
+          "balance": 3220,
+          "statement": 3,
+          "dd": 28,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Aqua B",
+          "provider": "Aqua",
+          "limit": 2700,
+          "balance": 2100,
+          "statement": 4,
+          "dd": 23,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        },
+        {
+          "name": "Amex Gold",
+          "provider": "Amex",
+          "limit": 6400,
+          "balance": 2400,
+          "statement": 6,
+          "dd": 30,
+          "notes": "Earlier assignment baseline; month assigned to November for comparison, not a verified November statement."
+        }
+      ]
+    },
+    {
+      "month": "2026-12",
+      "asOf": "2026-12-13",
+      "source": "Public demo dataset, published with your approval on 13 December 2026. Your current December data, including all corrections and PayPal Credit. Payment deadlines are recorded for December only. DD dates are unknown unless explicitly supplied; prior usual statement days are retained without claiming newly verified statements.",
+      "cards": [
+        {
+          "name": "Capital One A",
+          "provider": "Capital One",
+          "limit": 2250,
+          "balance": 1067,
+          "availableReported": 1183,
+          "paymentDueDate": "2026-12-20",
+          "statement": 28,
+          "previousLimit": 2250,
+          "usualPaymentDay": 20
+        },
+        {
+          "name": "Capital One B",
+          "provider": "Capital One",
+          "limit": 1000,
+          "balance": 480.15,
+          "availableReported": 519.85,
+          "paymentDueDate": "2026-12-15",
+          "statement": 22,
+          "previousLimit": 1000,
+          "usualPaymentDay": 15
+        },
+        {
+          "name": "Barclays Rewards",
+          "provider": "Barclays",
+          "limit": 300,
+          "balance": 13.96,
+          "availableReported": 286.04,
+          "paymentDueDate": "2026-12-29",
+          "statement": 5,
+          "previousLimit": 300,
+          "notes": "Limit remains £300 compared with the previous supplied baseline; no further decrease can be established."
+        },
+        {
+          "name": "Santander A",
+          "provider": "Santander",
+          "limit": 3300,
+          "balance": 1570,
+          "availableReported": 1730,
+          "paymentDueDate": "2026-12-30",
+          "previousLimit": 3300,
+          "statementBalance": 2003,
+          "minimumDue": 23
+        },
+        {
+          "name": "Santander B",
+          "provider": "Santander",
+          "limit": 6800,
+          "balance": 4793.27,
+          "availableReported": 2006.73,
+          "paymentDueDate": "2026-12-23",
+          "previousLimit": 6800,
+          "statementBalance": 4844,
+          "minimumDue": 51.42
+        },
+        {
+          "name": "Aqua A",
+          "provider": "Aqua",
+          "limit": 3450,
+          "balance": 1650,
+          "availableReported": 1800,
+          "paymentDueDate": "2026-12-24",
+          "statement": 7,
+          "previousLimit": 3450,
+          "notes": "Existing £3,450 Aqua card. Kept as Aqua A to avoid confusing it with the £2,700 card."
+        },
+        {
+          "name": "M&S Bank",
+          "provider": "M&S",
+          "limit": 5400,
+          "balance": 4144.33,
+          "availableReported": 1255.67,
+          "paymentDueDate": "2026-12-10",
+          "statement": 14,
+          "previousLimit": 5400,
+          "usualPaymentDay": 10,
+          "notes": "Corrected amounts supplied by user; balance and available credit reconcile exactly. Payment status for 10 December was not supplied."
+        },
+        {
+          "name": "NatWest",
+          "provider": "NatWest",
+          "limit": 3700,
+          "balance": 3150.24,
+          "availableReported": 549.76,
+          "paymentDueDate": "2026-12-28",
+          "statement": 3,
+          "previousLimit": 4200,
+          "usualPaymentDay": 28,
+          "statementBalance": 3182,
+          "notes": "Limit decreased from £4,200 to £3,700: £500 decrease."
+        },
+        {
+          "name": "Aqua B",
+          "provider": "Aqua",
+          "limit": 2700,
+          "balance": 1200,
+          "availableReported": 1500,
+          "paymentDueDate": "2026-12-23",
+          "statement": 4,
+          "previousLimit": 2700,
+          "notes": "Existing £2,700 Aqua card."
+        },
+        {
+          "name": "Amex Gold",
+          "provider": "Amex",
+          "limit": 6599.44,
+          "balance": 2430.44,
+          "availableReported": 4169,
+          "paymentDueDate": "2026-12-30",
+          "statement": 6,
+          "previousLimit": 6400,
+          "directDebitDate": "2026-12-17",
+          "scheduledDirectDebitAmount": 2368.72,
+          "limitSource": "Calculated: current balance + available credit; not lender-confirmed",
+          "notes": "User requested limit calculated as £2,430.44 + £4,169 = £6,599.44. Payment deadline and DD collection are separate."
+        },
+        {
+          "name": "PayPal Credit",
+          "provider": "PayPal",
+          "limit": 500,
+          "balance": 213.75,
+          "availableReported": 286.25,
+          "paymentDueDate": "2026-12-18",
+          "minimumDue": 5,
+          "limitSource": "Calculated: current balance + available credit",
+          "notes": "Newly tracked account. Previous month's balance was not supplied; it is not assumed zero."
+        }
+      ]
+    }
+  ]
+}

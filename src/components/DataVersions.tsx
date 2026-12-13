@@ -2,10 +2,11 @@ import { useRef, useState } from "react";
 import type { Card } from "../model";
 import { offerExport } from "../fileExport";
 import { importPersonalData, parsePersonalData, readPersonalData, readWorkspace, WORKSPACE_KEY } from "../personalData";
+import { publicDemo } from "../publicDemo";
 const money = (amount?: number) => amount === undefined ? "Not supplied" : new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(amount);
 export function DataVersions({ cards, onLoad }: { cards: Card[]; onLoad: (cards: Card[]) => void }) {
-  const [data, setData] = useState(readPersonalData);
-  const [viewing, setViewing] = useState(() => readWorkspace()?.month || "");
+  const [data, setData] = useState(() => readPersonalData() || publicDemo);
+  const [viewing, setViewing] = useState(() => readWorkspace()?.month || publicDemo.currentMonth);
   const [message, setMessage] = useState("");
   const [details, setDetails] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -26,6 +27,7 @@ export function DataVersions({ cards, onLoad }: { cards: Card[]; onLoad: (cards:
     try { localStorage.setItem(WORKSPACE_KEY, JSON.stringify(version)); onLoad(version.cards.map(card => ({ ...card }))); setViewing(month); setMessage("Saved month opened. Editing the workspace does not change stored snapshots."); } catch { setMessage("The selected month could not be saved or opened."); }
   };
   return <aside className="home-screen-app" aria-label="Current and previous card data">
+    <p><strong>PUBLIC DEMO · Simulation Only</strong> · December loads automatically on a new visit. November remains available in the month selector. Local workspace edits stay on this device.</p>
     <div className="row"><strong>{data ? `${viewing === data.currentMonth ? "Current data" : "Historical workspace"}: ${viewing}` : "Demo workspace · import your personal current and previous data"}</strong><div className="actions"><button onClick={() => input.current?.click()}>Import current and previous data</button>{data && <><select aria-label="View card data month" value={viewing} onChange={event => load(event.target.value)}>{data.versions.map(version => <option key={version.month} value={version.month}>{version.month}{version.month === data.currentMonth ? " · Current" : " · Previous"}</option>)}</select><button onClick={() => setDetails(!details)} aria-expanded={details}>Full card details</button><button onClick={() => offerExport(JSON.stringify(data, null, 2), "personal-card-data-backup.json", "application/json")}>Back up saved months</button></>}</div></div>
     <input className="visually-hidden" ref={input} type="file" accept="application/json,.json" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void importFile(file); }} />
     {message && <p role="status">{message}</p>}
