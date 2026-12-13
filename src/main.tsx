@@ -1,3 +1,5 @@
+import AllocationReview from "./components/AllocationReview";
+import { buildAllocationAudit } from "./allocationAudit";
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HomeScreenApp } from "./components/HomeScreenApp";
@@ -61,14 +63,14 @@ function isSavedScenario(value: any): value is SavedScenario {
   return !!value && typeof value.id === "string" && typeof value.name === "string" &&
     typeof value.savedAt === "string" && Array.isArray(value.cards) &&
     value.cards.every((card: any) => card && typeof card.name === "string" &&
-      typeof card.provider === "string" && Number.isFinite(card.limit) &&
-      Number.isFinite(card.balance)) &&
+      typeof card.provider === "string" && Number.isFinite(card.limit) && card.limit > 0 &&
+      Number.isFinite(card.balance) && card.balance >= 0) &&
     value.settings && typeof value.settings === "object" &&
     typeof value.settings.external === "boolean" && Number.isFinite(value.settings.spend) &&
     value.settings.spendByCard && typeof value.settings.spendByCard === "object" &&
     Number.isFinite(value.settings.payment) && (value.settings.cashBudget === undefined || Number.isFinite(value.settings.cashBudget)) && (value.settings.startingCash === undefined || Number.isFinite(value.settings.startingCash)) && (value.settings.paydayDay === undefined || Number.isFinite(value.settings.paydayDay)) && Number.isFinite(value.settings.fee) &&
-    Number.isFinite(value.settings.months) && Number.isFinite(value.settings.selectedCycleMonth) &&
-    typeof value.settings.start === "string";
+    Number.isInteger(value.settings.months) && value.settings.months >= 1 && value.settings.months <= 120 && Number.isInteger(value.settings.selectedCycleMonth) && value.settings.selectedCycleMonth >= 1 && value.settings.selectedCycleMonth <= value.settings.months &&
+    typeof value.settings.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.settings.start) && Number.isFinite(Date.parse(value.settings.start));
 }
 function readSavedScenarios(): SavedScenario[] {
   try {
@@ -185,7 +187,7 @@ function App() {
   const a = useMemo(() => allocation(cards), [cards]);
   const transferPlan = useMemo(() => planTransfersToFiftyPercent(cards), [cards]);
   const chartData = useMemo(() => cards.map((c) => ({ name: c.name.replace("Capital One ", "CO "), utilisation: +(c.balance / c.limit * 100).toFixed(1) })), [cards]);
-  const scenarioData = useMemo(() => [{ name: "Current", balance: s.balance }, { name: "50% target", balance: s.target }, { name: "Every card ≤50%", balance: a.reduce((sum,item)=>sum+item.result,0) }, { name: "30% target", balance: s.limit*.3 }, { name: "25% target", balance: s.limit*.25 }, { name: "After 50% gap payment", balance: s.target }], [s,a]);
+  const scenarioData = useMemo(() => [{ name: "Current", balance: s.balance }, { name: "50% target", balance: s.target }, { name: "Every card ≤50%", balance: a.reduce((sum,item)=>sum+item.result,0) }, { name: "30% target", balance: s.limit*.3 }, { name: "25% target", balance: s.limit*.25 }, { name: "After 50% gap payment", balance: Math.min(s.balance, s.target) }], [s,a]);
   const cardDateEvents = useMemo(() => [
     ...cards.flatMap(c => [
       ...(c.statement ? [{ day:c.statement, type:"Statement (usual day)", card:c.name, date:"Day " + c.statement }] : []),
@@ -197,7 +199,7 @@ function App() {
   const transferPreview = useMemo(() => {
     const source = cards.find(card => card.name === transferSource);
     const destination = cards.find(card => card.name === transferDestination);
-    const room = Math.max(0, (destination?.limit || 0) - (destination?.balance || 0));
+    const room = transferSource === transferDestination ? 0 : Math.max(0, (destination?.limit || 0) - (destination?.balance || 0));
     return { source, destination, ...calculateTransfer(source?.balance || 0, room, transferAmount, transferFee) };
   }, [cards, transferSource, transferDestination, transferAmount, transferFee]);
   const cardSpendTotal = useMemo(() => Object.values(spendByCard).reduce((sum, value) => sum + (value || 0), 0), [spendByCard]);
@@ -221,9 +223,9 @@ function App() {
   const actualSpendingTotal = useMemo(() => events.filter(event => event.type === "New spending").reduce((sum, event) => sum + event.amount, 0), [events]);
   const rejectedSpending = useMemo(() => events.some(event => event.type === "Rejected spending"), [events]);
   const status = useMemo(() => {
-    const result = feasibility(cards, { external: actualOneTimePayment, spend: months > 0 ? actualSpendingTotal / months : 0, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months });
+    const result = feasibility(cards, { external: actualOneTimePayment, spend: months > 0 ? actualSpendingTotal / months : 0, payment: months > 0 ? actualRepaymentTotal / months : 0, fee, months, actualFees: events.filter(e => e.type === "Fee").reduce((sum, e) => sum + e.amount, 0) });
     return rejectedSpending ? { ...result, ok: false, label: "IMPOSSIBLE UNDER CURRENT ASSUMPTIONS", detail: result.detail + " Requested spending exceeds available credit; rejected amounts are excluded from the ledger." } : result;
-  }, [cards, actualOneTimePayment, actualRepaymentTotal, actualSpendingTotal, rejectedSpending, fee, months]);
+  }, [cards, actualOneTimePayment, actualRepaymentTotal, actualSpendingTotal, rejectedSpending, fee, months, events]);
   const selectedMonthEvents = useMemo(() => {
     const base = new Date(start + "T00:00:00Z");
     base.setUTCDate(1);
@@ -237,14 +239,14 @@ function App() {
   }, [events, start, selectedCycleMonth]);
   const selectedMonthCashBalance = selectedMonthEvents.filter(event => event.type === "Cash balance").at(-1)?.amount ?? (selectedCycleMonth === 1 ? startingCash : 0);
   const auditChecks = useMemo(() => {
-    const missingDates = cards.filter(card => !card.statement || !card.dd);
+    const missingDates = cards.filter(card => !card.statement || !(card.directDebitDate || card.dd));
     const overLimit = cards.filter(card => card.balance > card.limit);
     const highUtilisation = cards.filter(card => card.limit > 0 && card.balance / card.limit >= 0.8);
     const fundingShortfall = Math.max(0, payment * months - actualRepaymentTotal);
     const lowestCash = events.reduce((lowest, event: any) => Math.min(lowest, typeof event.cashAfter === "number" ? event.cashAfter : lowest), startingCash);
     const actions: string[] = [];
     if (s.diff > 0) actions.push(`Repay ${formatGBP(s.diff)} in the model to reach 50% overall utilisation.`);
-    if (missingDates.length) actions.push(`Add statement and Direct Debit dates for ${missingDates.length} card${missingDates.length === 1 ? "" : "s"}.`);
+    if (missingDates.length) actions.push(`Review missing statement or Direct Debit dates for ${missingDates.length} card${missingDates.length === 1 ? "" : "s"}.`);
     if (fundingShortfall > 0) actions.push(`Increase modeled cash funding by ${formatGBP(fundingShortfall)} across the selected cycle.`);
     if (overLimit.length) actions.push(`Review ${overLimit.length} over-limit card${overLimit.length === 1 ? "" : "s"} before running another cycle.`);
     if (!actions.length) actions.push("No priority exceptions found under the current assumptions.");
@@ -263,10 +265,11 @@ function App() {
       });
       const cardEvents: any[] = selectedMonthEvents.filter((event: any) => event.destination === card.name || event.source === card.name);
       const spending = cardEvents.filter((event: any) => event.type === "New spending" && event.destination === card.name).reduce((sum: number, event: any) => sum + event.amount, 0);
-      const repayments = cardEvents.filter((event: any) => event.type === "Direct Debit" && event.destination === card.name).reduce((sum: number, event: any) => sum + event.amount, 0);
+      const repayments = cardEvents.filter((event: any) => (event.type === "Direct Debit" || event.type === "Adjustment allocation") && event.destination === card.name).reduce((sum: number, event: any) => sum + event.amount, 0);
       const last = [...cardEvents].reverse().find((event: any) => typeof event.cardAfter === "number" && (event.destination === card.name || event.source === card.name));
       const closing = last?.cardAfter ?? opening;
-      return { ...card, opening, spending, repayments, closing, utilisation: card.limit ? closing / card.limit * 100 : 0 };
+      const fees = cardEvents.filter((event: any) => event.type === "Fee").reduce((sum: number, event: any) => sum + event.amount, 0);
+      return { ...card, opening, spending, repayments, fees, closing, utilisation: card.limit ? closing / card.limit * 100 : 0 };
     });
   }, [cards, events, start, selectedCycleMonth, selectedMonthEvents]);
   const storeSavedScenarios = (next: SavedScenario[]) => {
@@ -474,6 +477,9 @@ function App() {
         return;
       }
     }
+    if (cards.some(card => card !== edit && card.name.trim().toLowerCase() === name.toLowerCase())) { setEditMessage("Choose a unique card name so the ledger can identify each account."); return; }
+    if ([c.apr, c.fee].some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) { setEditMessage("APR and transfer fee must be non-negative numbers."); return; }
+    if ([c.limit, c.balance].some(value => Math.abs(value * 100 - Math.round(value * 100)) > 0.000001)) { setEditMessage("Enter pounds and pence with at most two decimal places."); return; }
     setEditMessage("");
     const normalized = { ...c, name, provider };
     if (edit?.name) {
@@ -482,8 +488,8 @@ function App() {
     setEdit(null);
   };
   const exportSelectedMonth = () => {
-    const rows = [["Month", "Card", "Opening", "Repayment", "Spending", "Closing", "Utilisation", "Status"]];
-    selectedMonthSummary.forEach(card => rows.push(["Month " + selectedCycleMonth, card.name, card.opening.toFixed(2), card.repayments.toFixed(2), card.spending.toFixed(2), card.closing.toFixed(2), (card.utilisation / 100).toFixed(4), card.utilisation > 50 ? "Above 50%" : "Within target"]));
+    const rows = [["Month", "Card", "Opening", "Repayment", "Spending", "Fees", "Closing", "Utilisation", "Status"]];
+    selectedMonthSummary.forEach(card => rows.push(["Month " + selectedCycleMonth, card.name, card.opening.toFixed(2), card.repayments.toFixed(2), card.spending.toFixed(2), card.fees.toFixed(2), card.closing.toFixed(2), (card.utilisation / 100).toFixed(4), card.utilisation > 50 ? "Above 50%" : "Within target"]));
     rows.push([]);
     rows.push(["Date", "Event", "Source", "Destination", "Amount", "Reason"]);
     selectedMonthEvents.forEach((event: any) => rows.push([event.date, event.type, event.source, event.destination, event.amount.toFixed(2), event.reason]));
@@ -524,16 +530,16 @@ function App() {
         c.balance / c.limit,
       ]),
     ]);
+    const allocationAudit = buildAllocationAudit(cards);
     add("Initial Allocation", [
-      ["Card", "Current", "Target", "Reduce", "Result", "Utilisation"],
-      ...a.map((x) => [
-        x.name,
-        x.current,
-        x.target,
-        x.reduce,
-        x.result,
-        x.util / 100,
-      ]),
+      ["Card", "Opening", "Debt moved away", "Debt added", "After transfers", "Repayment needed", "Final debt", "Final utilisation"],
+      ...allocationAudit.results.map((r, i) => [r.name, r.opening, r.movedOut, r.movedIn,
+        { t: "n", f: `B${i+2}-C${i+2}+D${i+2}`, v: r.afterTransfers }, r.repayment,
+        { t: "n", f: `E${i+2}-F${i+2}`, v: r.final }, r.finalUtil / 100]),
+    ]);
+    add("Debt Movement Routes", [
+      ["Debt decreases on", "Debt increases on", "Amount", "Old debt before", "Old debt after", "New debt before", "New debt after"],
+      ...allocationAudit.routes.map(r => [r.source, r.destination, r.amount, r.sourceBefore, r.sourceAfter, r.destinationBefore, r.destinationAfter]),
     ]);
     add("Transactions", [
       [
@@ -564,7 +570,7 @@ function App() {
     add("Assumptions", [
       ["Item", "Value"],
       ["Mode", "Simulation only"],
-      ["Transfer fee default", "0%"],
+      ["Allocation transfer fee default", "0%"],
       ["Requested repayment / month", formatGBP(payment)],
       ["Starting cash balance", formatGBP(startingCash)],
       ["Monthly cash inflow", formatGBP(cashBudget)],
@@ -610,6 +616,7 @@ function App() {
           <button
             key={x}
             className={tab === x ? "active" : ""}
+            aria-current={tab === x ? "page" : undefined}
             onClick={() => setTab(x)}
           >
             {x}
@@ -623,7 +630,7 @@ function App() {
             <div className="hero-copy">
               <span className="eyebrow">EXECUTIVE CONTROL ROOM</span>
               <h2>Know the position before the next cycle starts.</h2>
-              <p>Track utilisation, repayment pressure and the five-month simulated ledger from one clear view.</p>
+              <p>Track utilisation, repayment pressure and your selected monthly simulation from one clear view.</p>
               <div className="hero-actions">
                 <button className="hero-primary" onClick={() => { setTab("Monthly Cycle"); track("simulation_started", {source: "dashboard"}); }}>Open monthly cycle</button>
                 <button className="hero-secondary" onClick={() => setPresentationMode(true)}>Start presentation</button>
@@ -639,7 +646,7 @@ function App() {
           <section className="cycle-strip" aria-label="Simulation status">
             <div><span className="strip-dot green-dot"></span><b>Simulation only</b><small>No bank connection</small></div>
             <div><span className="strip-dot amber-dot"></span><b>{s.above} cards need attention</b><small>Above 50% utilisation</small></div>
-            <div><span className="strip-dot blue-dot"></span><b>0% transfer fee</b><small>Current assignment assumption</small></div>
+            <div><span className="strip-dot blue-dot"></span><b>0% transfer fee</b><small>Allocation illustration assumption</small></div>
             <div><span className="strip-dot red-dot"></span><b>{status.label}</b><small>Based on current inputs</small></div>
           </section>
           <section className="notice">
@@ -710,7 +717,7 @@ function App() {
               <h2>Assignment assumptions</h2>
               <ul>
                 <li>
-                  Transfer fee: <b>{fee}%</b>
+                  Scenario fee on spending: <b>{fee}%</b>
                 </li>
                 <li>
                   Monthly simulated cash inflow: <b>{formatGBP(cashBudget)}</b> on day {paydayDay}
@@ -764,8 +771,7 @@ function App() {
               utilisation, <b>{formatGBP(s.diff)}</b> to reach 50% overall.
             </p>
             <p className="warning">
-              Missing: Santander A statement date and Santander B statement date.
-              Barclays Rewards is configured for statement day 5 and Direct Debit day 30. APRs remain optional.
+              Missing statement days: {cards.filter(c => !c.statement).map(c => c.name).join(", ") || "none"}. Direct Debit collection dates are separate from payment deadlines; missing collection dates are not inferred. APRs are optional and the cycle excludes interest.
             </p>
           </section>
         </>
@@ -878,53 +884,20 @@ function App() {
             Reallocation cannot reduce total debt without repayment or external
             money.
           </p>
-          <div className="transfer-builder"><div className="row"><div><h3>Transfer builder</h3><p className="muted">Preview a simulated card-to-card transfer. No real transfer is created.</p></div><span className="pill green">LEDGER PREVIEW</span></div><div className="controls"><label>Source card<select value={transferSource} onChange={e=>setTransferSource(e.target.value)}><option value="">Choose source</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Destination card<select value={transferDestination} onChange={e=>setTransferDestination(e.target.value)}><option value="">Choose destination</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Transfer amount<input type="number" min="0" value={transferAmount} onChange={e=>setTransferAmount(+e.target.value)}/></label><label>Fee %<input type="number" min="0" value={transferFee} onChange={e=>setTransferFee(+e.target.value)}/></label></div>{transferPreview.source&&transferPreview.destination&&transferPreview.source!==transferPreview.destination&&<div className="transfer-preview"><p><b>{formatGBP(transferPreview.amount)}</b> moves from {transferPreview.source.name} to {transferPreview.destination.name}.</p><p>Source after: <b>{formatGBP(transferPreview.source.balance-transferPreview.amount)}</b> · Destination after: <b>{formatGBP(transferPreview.destination.balance+transferPreview.amount+transferPreview.feeAmount)}</b></p><p className="warning">Total debt change: <b>+{formatGBP(transferPreview.totalDebtChange)}</b> from fees. The transfer itself creates no debt reduction.</p></div>}</div>
-          <section className="suggested-transfer-plan">
-            <div className="row"><div><h3>Suggested simulated transfer plan</h3><p className="muted">Routes move existing balances into cards with room below 50%.</p></div><span className="pill green">0% FEE ASSUMPTION</span></div>
-            <div className="plan-totals"><div><span>Can be reallocated</span><b>{formatGBP(transferPlan.transferTotal)}</b></div><div><span>Repayment still required</span><b>{formatGBP(transferPlan.repaymentTotal)}</b></div></div>
-            <div className="transfer-flow-wrap"><h3>Visual route map</h3><p className="muted">Each arrow shows a simulated balance movement. The exact amounts are listed below.</p><div className="transfer-flow-visual" aria-hidden="true">{transferPlan.transfers.map((route,index)=><div className="transfer-flow-row" key={"flow-"+route.source+route.destination+index}><div className="flow-node"><small>FROM</small><b>{route.source}</b></div><div className="flow-connector"><span>{formatGBP(route.amount)}</span><i>→</i></div><div className="flow-node flow-destination"><small>TO</small><b>{route.destination}</b></div></div>)}</div></div>{transferPlan.transfers.length > 0 ? <table><thead><tr><th>Take from</th><th>Put into</th><th>Amount</th></tr></thead><tbody>{transferPlan.transfers.map((route,index)=><tr key={route.source+route.destination+index}><td>{route.source}</td><td>{route.destination}</td><td><b>{formatGBP(route.amount)}</b></td></tr>)}</tbody></table> : <p className="ok">No card-to-card reallocation is needed.</p>}
-            {transferPlan.repayments.length > 0 && <><h3>Amount to repay to reach 50%</h3><table><thead><tr><th>Card to pay down</th><th>Repayment needed</th></tr></thead><tbody>{transferPlan.repayments.map(item=><tr key={item.card}><td>{item.card}</td><td><b>{formatGBP(item.amount)}</b></td></tr>)}</tbody></table></>}
-            <p className="callout">Transfer routes alone cannot lower total debt. These are simulated only. If a route or fee differs in the real product, do not use it as a payment instruction.</p>
-          </section>
-          <table>
-            <thead>
-              <tr>
-                <th>Card</th>
-                <th>Current</th>
-                <th>Target</th>
-                <th>Reduce</th>
-                <th>Result</th>
-                <th>Result util.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {a.map((x) => (
-                <tr>
-                  <td>{x.name}</td>
-                  <td>{formatGBP(x.current)}</td>
-                  <td>{formatGBP(x.target)}</td>
-                  <td>{formatGBP(x.reduce)}</td>
-                  <td>{formatGBP(x.result)}</td>
-                  <td>{x.util.toFixed(1)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="callout">
-            At least {formatGBP(s.diff)} must be repaid to bring total balances to the overall 50% target. Transfers only move debt between cards.
-          </div>
+          <div className="transfer-builder"><div className="row"><div><h3>Transfer builder</h3><p className="muted">Preview a simulated card-to-card transfer. No real transfer is created.</p></div><span className="pill green">LEDGER PREVIEW</span></div><div className="controls"><label>Debt decreases on<select value={transferSource} onChange={e=>setTransferSource(e.target.value)}><option value="">Choose debt to reduce</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Debt increases on<select value={transferDestination} onChange={e=>setTransferDestination(e.target.value)}><option value="">Choose card taking debt</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Transfer amount<input type="number" min="0" value={transferAmount} onChange={e=>setTransferAmount(+e.target.value)}/></label><label>Fee %<input type="number" min="0" value={transferFee} onChange={e=>setTransferFee(+e.target.value)}/></label></div>{transferPreview.source&&transferPreview.destination&&transferPreview.source!==transferPreview.destination&&<div className="transfer-preview"><p><b>{formatGBP(transferPreview.amount)}</b> of debt moves away from {transferPreview.source.name} and is added to {transferPreview.destination.name}.</p><p>Debt decreases to: <b>{formatGBP(transferPreview.source.balance-transferPreview.amount)}</b> · Debt increases to: <b>{formatGBP(transferPreview.destination.balance+transferPreview.amount+transferPreview.feeAmount)}</b></p><p className="warning">Total debt change: <b>+{formatGBP(transferPreview.totalDebtChange)}</b> from fees. The transfer itself creates no debt reduction.</p></div>}</div>
+          <AllocationReview cards={cards} />
         </section>
       )}
       {tab === "Monthly Cycle" && (
         <section className="panel">
-          <h2>Monthly cycle simulator</h2>
+          <h2>Monthly cycle simulator</h2><p className="callout">Repayments here are simulated against recorded Direct Debit dates only. A payment deadline alone does not confirm a collection date or amount. Missing DD dates can leave your requested budget unapplied. Interest is excluded. The optional scenario fee is charged on accepted new spending; actual balance-transfer fees are previewed separately in Allocation.</p>
           <div className="controls">
             <label>
               Start date
               <input
                 type="date"
                 value={start}
-                onChange={(e) => setStart(e.target.value)}
+                onChange={(e) => { if (e.target.value) setStart(e.target.value); }}
               />
             </label>
             <label>
@@ -933,7 +906,7 @@ function App() {
                 type="number"
                 min="1"
                 value={months}
-                onChange={(e) => setMonths(+e.target.value)}
+                onChange={(e) => { const next = Math.max(1, Math.min(120, Math.trunc(+e.target.value) || 1)); setMonths(next); setSelectedCycleMonth(current => Math.min(current, next)); }}
               />
             </label>
             <label>
@@ -942,7 +915,7 @@ function App() {
                 type="number"
                 min="0"
                 value={spend}
-                onChange={(e) => setSpend(+e.target.value)}
+                onChange={(e) => setSpend(Math.max(0, +e.target.value))}
               />
             </label>
             <label>
@@ -972,18 +945,18 @@ function App() {
               <input type="number" min="1" max="28" value={paydayDay} onChange={e => setPaydayDay(Math.min(28, Math.max(1, +e.target.value)))} />
             </label>
             <label>
-              Transfer fee %
+              Scenario fee on new spending %
               <input
                 type="number"
                 min="0"
                 value={fee}
-                onChange={(e) => setFee(+e.target.value)}
+                onChange={(e) => setFee(Math.max(0, +e.target.value))}
               />
             </label>
           </div>
           {actualRepaymentTotal < payment * months && <p className="result danger"><b>Funding shortfall:</b> the plan requested {formatGBP(payment * months)} in Direct Debit repayments, but only {formatGBP(actualRepaymentTotal)} was funded on the simulated payment dates. Unfunded amounts remain debt.</p>}
           <p className="muted cash-budget-note">Starting cash and monthly cash inflows are tracked by date. Unused cash rolls forward. A cash inflow on the same day as a Direct Debit is applied after that debit; weekends and bank holidays are not adjusted.</p>
-          <div className="monthly-planner-toolbar"><div><b>Monthly planner view</b><p className="muted">Inspect one simulated month at a time.</p></div><label>View month<select value={selectedCycleMonth} onChange={e=>setSelectedCycleMonth(Math.max(1,Math.min(months,+e.target.value)))}>{Array.from({length:Math.max(1,months)},(_,i)=><option key={i+1} value={i+1}>Month {i+1}</option>)}</select></label><div className="planner-stat"><span>Events</span><b>{selectedMonthEvents.length}</b></div><div className="planner-stat"><span>Closing cash</span><b>{formatGBP(selectedMonthCashBalance)}</b></div><div className="planner-stat"><span>Amount moved</span><b>{formatGBP(selectedMonthEvents.reduce((sum,e)=>sum+e.amount,0))}</b></div><button className="planner-export" onClick={exportSelectedMonth}>Export month CSV</button></div>
+          <div className="monthly-planner-toolbar"><div><b>Monthly planner view</b><p className="muted">Inspect one simulated month at a time.</p></div><label>View month<select value={selectedCycleMonth} onChange={e=>setSelectedCycleMonth(Math.max(1,Math.min(months,+e.target.value)))}>{Array.from({length:Math.max(1,months)},(_,i)=><option key={i+1} value={i+1}>Month {i+1}</option>)}</select></label><div className="planner-stat"><span>Events</span><b>{selectedMonthEvents.length}</b></div><div className="planner-stat"><span>Closing cash</span><b>{formatGBP(selectedMonthCashBalance)}</b></div><div className="planner-stat"><span>Accepted new spending</span><b>{formatGBP(selectedMonthEvents.filter(e => e.type === "New spending").reduce((sum,e)=>sum+e.amount,0))}</b></div><button className="planner-export" onClick={exportSelectedMonth}>Export month CSV</button></div>
           <div className="card-spend-grid">
             <h3>New spending by card / month</h3>
             <div className="controls">{cards.map(c=><label key={c.name}>{c.name}<input type="number" min="0" value={spendByCard[c.name] ?? 0} onChange={e=>setSpendByCard({...spendByCard,[c.name]:Math.max(0,+e.target.value)})}/></label>)}</div>
@@ -1012,8 +985,8 @@ function App() {
             </div>
             {selectedMonthEvents.length > 16 && <p className="muted timeline-more">Showing first 16 events for this month. Full details remain in the ledger below.</p>}
           </section>
-          <h3>Monthly card snapshot</h3>
-          <table className="monthly-snapshot"><thead><tr><th>Card</th><th>Opening</th><th>Repayment</th><th>Spending</th><th>Closing</th><th>Utilisation</th><th>Status</th></tr></thead><tbody>{selectedMonthSummary.map(card => <tr key={card.name}><td><b>{card.name}</b><small>{card.provider}</small></td><td>{formatGBP(card.opening)}</td><td>{formatGBP(card.repayments)}</td><td>{formatGBP(card.spending)}</td><td>{formatGBP(card.closing)}</td><td>{card.utilisation.toFixed(1)}%</td><td><span className={card.utilisation > 50 ? "pill red" : "pill green"}>{card.utilisation > 50 ? "Above 50%" : "Within target"}</span></td></tr>)}</tbody></table>
+          <h3>Monthly card snapshot</h3><p className="muted">Opening + spending + fees − repayments = closing. Repayments include the funded one-time payment when selected. This cycle does not apply the Allocation illustration automatically.</p>
+          <table className="monthly-snapshot"><thead><tr><th>Card</th><th>Opening</th><th>Repayment</th><th>Spending</th><th>Fees</th><th>Closing</th><th>Utilisation</th><th>Status</th></tr></thead><tbody>{selectedMonthSummary.map(card => <tr key={card.name}><td><b>{card.name}</b><small>{card.provider}</small></td><td>{formatGBP(card.opening)}</td><td>{formatGBP(card.repayments)}</td><td>{formatGBP(card.spending)}</td><td>{formatGBP(card.fees)}</td><td>{formatGBP(card.closing)}</td><td>{card.utilisation.toFixed(1)}%</td><td><span className={card.utilisation > 50 ? "pill red" : "pill green"}>{card.utilisation > 50 ? "Above 50%" : "Within target"}</span></td></tr>)}</tbody></table>
           <h3>Chronological ledger</h3>
           <table>
             <thead>
@@ -1022,8 +995,8 @@ function App() {
                 <th>Event</th>
                 <th>Source → destination</th>
                 <th>Amount</th>
-                <th>Balance after</th>
-                <th>Utilisation after</th>
+                <th>Total debt before</th><th>Total debt after</th>
+                <th>Use before → after</th>
               </tr>
             </thead>
             <tbody>
@@ -1038,8 +1011,8 @@ function App() {
                     {e.source} → {e.destination}
                   </td>
                   <td>{formatGBP(e.amount)}</td>
-                  <td>{formatGBP(e.after)}</td>
-                  <td>{e.utilAfter.toFixed(1)}%</td>
+                  <td>{formatGBP(e.before)}</td><td>{formatGBP(e.after)}</td>
+                  <td>{e.utilBefore.toFixed(2)}% → {e.utilAfter.toFixed(2)}%</td>
                 </tr>
               ))}
             </tbody>
@@ -1060,7 +1033,7 @@ function App() {
               <tr>
                 <th>Card</th>
                 <th>Statement day</th>
-                <th>DD day</th>
+                <th>Payment deadline</th><th>DD collection</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -1069,14 +1042,14 @@ function App() {
                 <tr>
                   <td>{c.name}</td>
                   <td>{c.statement ?? "Missing"}</td>
-                  <td>{c.dd ?? "Missing"}</td>
-                  <td>{c.statement && c.dd ? "Ready" : "Needs date input"}</td>
+                  <td>{c.paymentDueDate || "Not confirmed"}</td><td>{c.directDebitDate || (c.dd ? `Usual day ${c.dd} — verify` : "Not confirmed")}</td>
+                  <td>{c.statement && (c.directDebitDate || c.dd) ? "Dates recorded — verify statement" : "Incomplete dates"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <h3>Chronological monthly date map</h3>
-          <table><thead><tr><th>Day</th><th>Event</th><th>Card</th><th>Funding note</th></tr></thead><tbody>{cardDateEvents.map(e=><tr><td>{e.date}</td><td>{e.type}</td><td>{e.card}</td><td className={e.type === "Direct Debit" && e.day === 1 ? "warning" : ""}>{e.type === "Direct Debit" && e.day === 1 ? "Needs funding before the 1st" : e.type === "Direct Debit" ? "Funding required before this date" : e.type === "Cash inflow" ? "Added to simulated account" : "Statement generated"}</td></tr>)}</tbody></table>
+          <table><thead><tr><th>Day</th><th>Event</th><th>Card</th><th>Funding note</th></tr></thead><tbody>{cardDateEvents.map(e=><tr><td>{e.date}</td><td>{e.type}</td><td>{e.card}</td><td className={(e.type.includes("DD") || e.type === "Direct Debit collection") && e.day === 1 ? "warning" : ""}>{(e.type.includes("DD") || e.type === "Direct Debit collection") && e.day === 1 ? "Needs funding before the 1st" : (e.type.includes("DD") || e.type === "Direct Debit collection") ? "Funding required before collection; check latest statement" : e.type === "Cash inflow" ? "Added to simulated account" : e.type === "Payment deadline" ? "Check actual amount and payment processing time on latest statement" : "Usual statement day; confirm for this month"}</td></tr>)}</tbody></table>
           <h3>Simulated event calendar</h3>
           <table>
             <thead>
@@ -1131,8 +1104,8 @@ function App() {
                   a.reduce((sum, item) => sum + item.reduce, 0),
                   "Repay each over-target card",
                 ],
-                ["30% overall", s.limit * 0.3, "Variable", "Lower debt"],
-                ["25% overall", s.limit * 0.25, "Variable", "Lower debt"],
+                ["30% overall", s.limit * 0.3, Math.max(0, s.balance - s.limit * .3), "Repayment required if above target"],
+                ["25% overall", s.limit * 0.25, Math.max(0, s.balance - s.limit * .25), "Repayment required if above target"],
                 [
                   "No external payment",
                   s.balance,

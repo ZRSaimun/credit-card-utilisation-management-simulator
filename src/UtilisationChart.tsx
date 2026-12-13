@@ -1,4 +1,4 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 export default function UtilisationChart({ data }: { data: Array<{ name: string; utilisation: number }> }) {
   return <ResponsiveContainer width="100%" height={300}>
@@ -7,7 +7,8 @@ export default function UtilisationChart({ data }: { data: Array<{ name: string;
       <XAxis dataKey="name" angle={-35} textAnchor="end" interval={0} height={65} tick={{fontSize:11}}/>
       <YAxis unit="%" tick={{fontSize:11}}/>
       <Tooltip formatter={(value)=>[`${value}%`, "Utilisation"]}/>
-      <Bar dataKey="utilisation" fill="#20a879" radius={[6,6,0,0]}/>
+      <ReferenceLine y={50} stroke="#b45309" strokeDasharray="5 4" label="50% target" />
+      <Bar dataKey="utilisation" radius={[6,6,0,0]}>{data.map(item => <Cell key={item.name} fill={item.utilisation > 50 ? '#c43d3d' : item.utilisation >= 40 ? '#ad700b' : '#16815d'} />)}</Bar>
     </BarChart>
   </ResponsiveContainer>;
 }
