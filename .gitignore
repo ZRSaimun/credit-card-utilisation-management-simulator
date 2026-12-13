@@ -15,4 +15,5 @@ ios/**/xcuserdata
 *.xcarchive
 test-results
 playwright-report
+supabase/.temp
 
