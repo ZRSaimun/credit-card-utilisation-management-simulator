@@ -536,6 +536,12 @@ function App() {
       ]),
     ]);
     const allocationAudit = buildAllocationAudit(cards);
+    add("Complete Payment Plan", [
+      ["SIMULATION ONLY — card-funded transfers allowed; fees 0%; interest excluded"],
+      ["Required opening debit cash", allocationAudit.debitCashRequired],
+      ["Step", "Type", "From account", "To card", "Amount", "Source before", "Source after", "Card before", "Card after", "Total debt change"],
+      ...allocationAudit.paymentSteps.map(r => [r.step, r.type, r.from, r.to, r.amount, r.sourceBefore, r.sourceAfter, r.destinationBefore, r.destinationAfter, r.totalDebtChange]),
+    ]);
     add("Initial Allocation", [
       ["Card", "Opening", "Debt moved away", "Debt added", "After transfers", "Repayment needed", "Final debt", "Final utilisation"],
       ...allocationAudit.results.map((r, i) => [r.name, r.opening, r.movedOut, r.movedIn,
@@ -900,8 +906,8 @@ function App() {
             Reallocation cannot reduce total debt without repayment or external
             money.
           </p>
-          <div className="transfer-builder"><div className="row"><div><h3>Transfer builder</h3><p className="muted">Preview a simulated card-to-card transfer. No real transfer is created.</p></div><span className="pill green">LEDGER PREVIEW</span></div><div className="controls"><label>Debt decreases on<select value={transferSource} onChange={e=>setTransferSource(e.target.value)}><option value="">Choose debt to reduce</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Debt increases on<select value={transferDestination} onChange={e=>setTransferDestination(e.target.value)}><option value="">Choose card taking debt</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Transfer amount<input type="number" min="0" value={transferAmount} onChange={e=>setTransferAmount(+e.target.value)}/></label><label>Fee %<input type="number" min="0" value={transferFee} onChange={e=>setTransferFee(+e.target.value)}/></label></div>{transferPreview.source&&transferPreview.destination&&transferPreview.source!==transferPreview.destination&&<div className="transfer-preview"><p><b>{formatGBP(transferPreview.amount)}</b> of debt moves away from {transferPreview.source.name} and is added to {transferPreview.destination.name}.</p><p>Debt decreases to: <b>{formatGBP(transferPreview.source.balance-transferPreview.amount)}</b> · Debt increases to: <b>{formatGBP(transferPreview.destination.balance+transferPreview.amount+transferPreview.feeAmount)}</b></p><p className="warning">Total debt change: <b>+{formatGBP(transferPreview.totalDebtChange)}</b> from fees. The transfer itself creates no debt reduction.</p></div>}</div>
           <AllocationReview cards={cards} />
+          <div className="transfer-builder"><div className="row"><div><h3>Transfer builder</h3><p className="muted">Preview a simulated card-to-card transfer. No real transfer is created.</p></div><span className="pill green">LEDGER PREVIEW</span></div><div className="controls"><label>Debt decreases on<select value={transferSource} onChange={e=>setTransferSource(e.target.value)}><option value="">Choose debt to reduce</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Debt increases on<select value={transferDestination} onChange={e=>setTransferDestination(e.target.value)}><option value="">Choose card taking debt</option>{cards.map(c=><option value={c.name}>{c.name}</option>)}</select></label><label>Transfer amount<input type="number" min="0" value={transferAmount} onChange={e=>setTransferAmount(+e.target.value)}/></label><label>Fee %<input type="number" min="0" value={transferFee} onChange={e=>setTransferFee(+e.target.value)}/></label></div>{transferPreview.source&&transferPreview.destination&&transferPreview.source!==transferPreview.destination&&<div className="transfer-preview"><p><b>{formatGBP(transferPreview.amount)}</b> of debt moves away from {transferPreview.source.name} and is added to {transferPreview.destination.name}.</p><p>Debt decreases to: <b>{formatGBP(transferPreview.source.balance-transferPreview.amount)}</b> · Debt increases to: <b>{formatGBP(transferPreview.destination.balance+transferPreview.amount+transferPreview.feeAmount)}</b></p><p className="warning">Total debt change: <b>+{formatGBP(transferPreview.totalDebtChange)}</b> from fees. The transfer itself creates no debt reduction.</p></div>}</div>
         </section>
       )}
       {tab === "Monthly Cycle" && (

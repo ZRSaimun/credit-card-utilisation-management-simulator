@@ -130,3 +130,17 @@ nav{position:sticky;top:10px;z-index:10;background:#f3f6f8cc;backdrop-filter:blu
 select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #16815d;outline-offset:3px}
 @media(max-width:760px){.debt-routes{grid-template-columns:1fr}.debt-route{padding:14px}.debt-route-grid{grid-template-columns:1fr;gap:18px}.debt-route-grid b{font-size:.95rem}.panel{min-width:0}.table-scroll table{display:table}nav{scrollbar-width:thin}nav button{min-height:44px}}
 @media print{.debt-routes{grid-template-columns:1fr}.debt-route{break-inside:avoid}.table-scroll{overflow:visible}}
+
+.simulation-payment-plan{padding:18px 0;border-bottom:2px solid #d5e5df;margin-bottom:24px}
+@media(max-width:760px){
+.simulation-payment-plan .table-scroll{border:0;overflow:visible}
+.simulation-payment-plan table,.simulation-payment-plan tbody{display:block;width:100%;white-space:normal}
+.simulation-payment-plan thead{display:none}
+.simulation-payment-plan tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:14px;margin:12px 0;border:1px solid #cbded8;border-radius:14px;background:#f8fcfa}
+.simulation-payment-plan td{display:block;min-width:0;padding:8px 0;overflow-wrap:anywhere}
+.simulation-payment-plan td:before{content:attr(data-label);display:block;color:#405868;font-size:.7rem;font-weight:700;margin-bottom:6px}
+.simulation-payment-plan td:first-child,.simulation-payment-plan td:nth-child(4){grid-column:1/-1}
+.simulation-payment-plan td:nth-child(4) b{font-size:1.25rem;font-variant-numeric:tabular-nums}
+.dark-mode .simulation-payment-plan tbody tr{background:#152735;border-color:#49606b}
+.dark-mode .simulation-payment-plan td:before{color:#cbdce2}
+}

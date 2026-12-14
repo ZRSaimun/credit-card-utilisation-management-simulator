@@ -14,6 +14,17 @@ describe('allocation illustration and accounting', () => {
     expect(audit.closing).toBe(17999.72);
     expect(audit.results.every(r => r.finalUtil <= 50 && r.final >= 0)).toBe(true);
   });
+  it('combines card funding and the exact debit-account payments in order', () => {
+    const audit = buildAllocationAudit(cards);
+    expect(audit.paymentSteps).toHaveLength(11);
+    expect(audit.paymentSteps.find(r => r.from === 'Amex Gold')).toMatchObject({ to: 'Santander B', amount: 869.28, totalDebtChange: 0 });
+    const repayments = audit.paymentSteps.filter(r => r.type === 'Debit-account repayment');
+    expect(repayments.map(r => [r.from, r.to, r.amount])).toEqual([['Simulated debit account', 'M&S Bank', 1413.18], ['Simulated debit account', 'NatWest', 1300.24]]);
+    expect(audit.debitCashRequired).toBe(2713.42);
+    expect(repayments[0].sourceAfter).toBe(1300.24);
+    expect(audit.debitCashClosing).toBe(0);
+    expect(audit.opening + audit.paymentSteps.reduce((sum, r) => sum + r.totalDebtChange, 0)).toBeCloseTo(audit.closing);
+  });
   it('shows the funding-side view without reversing debt changes', () => {
     const audit = buildAllocationAudit(cards);
     expect(audit.fundingView.find(r => r.takesNewDebt === 'Amex Gold')).toMatchObject({
