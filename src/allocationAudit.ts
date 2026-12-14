@@ -26,5 +26,15 @@ export function buildAllocationAudit(cards: Card[]) {
     final: (e.opening + e.movedIn - e.movedOut - e.repayment) / 100,
     finalUtil: e.card.limit > 0 ? (e.opening + e.movedIn - e.movedOut - e.repayment) / e.card.limit : 0 }));
   const total = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100;
-  return { routes, results, opening: total(results.map(e => e.opening)), afterTransfers: total(results.map(e => e.afterTransfers)), closing: total(results.map(e => e.final)), repayment: total(results.map(e => e.repayment)), transferred: total(routes.map(e => e.amount)) };
+  const capacity = entries.map(e => ({ name: e.card.name, balance: e.opening / 100, limit: e.card.limit,
+    availableCredit: Math.max(0, Math.round(e.card.limit * 100) - e.opening) / 100,
+    roomToFifty: Math.max(0, e.target - e.opening) / 100,
+    plannedNewDebt: e.movedIn / 100,
+  })).filter(e => e.roomToFifty > 0);
+  // This reverses the VIEW, not the accounting: the new lender would fund a
+  // reduction on the old account only if a suitable facility is actually offered.
+  const fundingView = routes.map(r => ({ takesNewDebt: r.destination, debtReducedOn: r.source, amount: r.amount,
+    newDebtBefore: r.destinationBefore, newDebtAfter: r.destinationAfter,
+    oldDebtBefore: r.sourceBefore, oldDebtAfter: r.sourceAfter }));
+  return { routes, results, capacity, fundingView, opening: total(results.map(e => e.opening)), afterTransfers: total(results.map(e => e.afterTransfers)), closing: total(results.map(e => e.final)), repayment: total(results.map(e => e.repayment)), transferred: total(routes.map(e => e.amount)) };
 }
