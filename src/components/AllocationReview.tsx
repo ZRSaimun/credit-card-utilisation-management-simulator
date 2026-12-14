@@ -1,14 +1,19 @@
 import { useMemo } from 'react';
 import { buildAllocationAudit } from '../allocationAudit';
 import { Card, formatGBP as gbp } from '../model';
+import PaymentPlanProgress from './PaymentPlanProgress';
+import { planSignature } from '../planProgress';
+import { readWorkspace } from '../personalData';
 
 export default function AllocationReview({ cards }: { cards: Card[] }) {
   const audit = useMemo(() => buildAllocationAudit(cards), [cards]);
+  const signature = planSignature(cards, readWorkspace()?.month || 'manual-workspace');
   return <section className="allocation-review" aria-labelledby="allocation-review-heading">
     <h3 id="allocation-review-heading">Illustration: move debt, then model repayment</h3>
     <p>Your imagined transfer rules are enabled in this simulation: a lower-use card can fund a payment to a higher-use card. The funding card owes more and the receiving card owes less. Transfers do not reduce total debt.</p>
     <div className="plan-totals"><div><span>Opening total debt</span><b>{gbp(audit.opening)}</b></div><div><span>After debt moves · unchanged</span><b>{gbp(audit.afterTransfers)}</b></div><div><span>Outside funds still needed</span><b>{gbp(audit.repayment)}</b></div></div>
     <p className="callout">Simulation rules: card-funded transfers allowed, 0% transfer fees, no interest. Debit-account payments use outside cash and reduce debt. No real account or payment is connected. Real product restrictions are not applied to this imagined plan.</p>
+    <PaymentPlanProgress key={signature} cards={cards} signature={signature} />
     <section aria-labelledby="payment-plan-heading" className="simulation-payment-plan">
       <h3 id="payment-plan-heading">Your complete simulated payment plan</h3>
       <p>Follow the numbered rows in this simulation: <b>From account → To card → Amount</b>. All card-funded moves and debit-account payments are in one table.</p>

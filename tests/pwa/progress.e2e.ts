@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+
+test('practice progress persists, undoes, completes and resets without editing saved cards', async ({ page }) => {
+  await page.goto('./#allocation');
+  const workspace = await page.evaluate(() => localStorage.getItem('cc-personal-workspace-v1'));
+  const history = await page.evaluate(() => localStorage.getItem('credit-card-monthly-history-v1'));
+  const progress = page.locator('section[aria-labelledby="payment-progress-heading"]');
+  await expect(progress.getByText('Completed simulated steps:')).toContainText('0 of 11');
+  await expect(progress.getByRole('button', { name: 'Complete simulated step 2', exact: true })).toBeDisabled();
+  await progress.getByRole('button', { name: 'Complete simulated step 1', exact: true }).click();
+  await expect(progress.getByText('Completed simulated steps:')).toContainText('1 of 11');
+  await expect(progress.getByRole('region', { name: 'Live simulated card balances' }).getByRole('row').filter({ hasText: 'Capital One A' })).toContainText('£1,125.00');
+  await page.reload();
+  await expect(progress.getByText('Completed simulated steps:')).toContainText('1 of 11');
+  await progress.getByRole('button', { name: 'Undo last simulated step' }).click();
+  await expect(progress.getByText('Completed simulated steps:')).toContainText('0 of 11');
+  for (let step = 1; step <= 11; step++) await progress.getByRole('button', { name: `Complete simulated step ${step}`, exact: true }).click();
+  await expect(progress.getByText('Completed simulated steps:')).toContainText('11 of 11');
+  await expect(progress.getByText(/Simulation complete\./)).toContainText('Every card in this run is at or below 50%');
+  await expect(progress.locator('.plan-totals')).toContainText('£17,999.72');
+  await expect(progress.locator('.plan-totals')).toContainText('£0.00');
+  expect(await page.evaluate(() => localStorage.getItem('cc-personal-workspace-v1'))).toBe(workspace);
+  expect(await page.evaluate(() => localStorage.getItem('credit-card-monthly-history-v1'))).toBe(history);
+  const download = page.waitForEvent('download');
+  await progress.getByRole('button', { name: 'Export simulation progress' }).click();
+  expect((await download).suggestedFilename()).toBe('simulated-payment-progress.json');
+  page.once('dialog', dialog => dialog.accept());
+  await progress.getByRole('button', { name: 'Reset simulation progress' }).click();
+  await expect(progress.getByText('Completed simulated steps:')).toContainText('0 of 11');
+  await expect(progress.locator('.plan-totals')).toContainText('£20,713.14');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

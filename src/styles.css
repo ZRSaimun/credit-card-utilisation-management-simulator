@@ -144,3 +144,19 @@ select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #16
 .dark-mode .simulation-payment-plan tbody tr{background:#152735;border-color:#49606b}
 .dark-mode .simulation-payment-plan td:before{color:#cbdce2}
 }
+
+.payment-progress{padding:20px;border:1px solid #bedccf;border-radius:18px;background:#f5fbf8;margin:20px 0 28px}
+.payment-progress h3{margin-top:8px}.payment-progress>p{line-height:1.65}.progress-label{display:block;margin:14px 0 8px;font-size:.9rem}
+.payment-progress progress{display:block;width:100%;height:16px;accent-color:#16815d}
+.progress-steps{list-style:none;margin:20px 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.progress-steps li{min-width:0;padding:16px;border:1px solid #d4e3de;border-radius:14px;background:#fff}
+.progress-steps .row{align-items:flex-start;gap:10px}.progress-steps h4{font-size:.9rem;margin:7px 0;overflow-wrap:anywhere}
+.progress-steps small,.progress-steps .row>span{font-size:.73rem;color:#405868}.progress-steps strong{font-variant-numeric:tabular-nums;font-size:1.15rem}
+.progress-steps .step-next{border:2px solid #16815d}.progress-steps .step-done{background:#eaf7f0}
+.progress-steps button{padding:11px 14px;border:1px solid #16815d;border-radius:10px;background:#16815d;color:white;font-weight:700;min-height:44px}
+.progress-steps button:disabled{background:#e8edeb;color:#52625b;border-color:#d4dfd9;cursor:default}
+.completed-time{display:block;margin-top:10px}.payment-progress button:disabled{opacity:.7}
+.dark-mode .payment-progress{background:#10241f;border-color:#427163}.dark-mode .progress-steps li{background:#152735;border-color:#49606b}
+.dark-mode .progress-steps .step-done{background:#12382c}.dark-mode .progress-steps small,.dark-mode .progress-steps .row>span{color:#cbdce2}
+@media(max-width:760px){.payment-progress{padding:14px 10px}.progress-steps{grid-template-columns:1fr}.payment-progress .actions button{width:100%;min-height:44px}}
+@media print{.payment-progress button{display:none}.progress-steps li{break-inside:avoid}}
