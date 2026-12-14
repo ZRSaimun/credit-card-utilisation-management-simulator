@@ -6,12 +6,19 @@ export default function AllocationReview({ cards }: { cards: Card[] }) {
   const audit = useMemo(() => buildAllocationAudit(cards), [cards]);
   return <section className="allocation-review" aria-labelledby="allocation-review-heading">
     <h3 id="allocation-review-heading">Illustration: move debt, then model repayment</h3>
-    <p>Each route moves an existing debt balance. The first card owes less; the second card owes more. It is not a cash payment from the first card to the second.</p>
+    <p>Your imagined transfer rules are enabled in this simulation: a lower-use card can fund a payment to a higher-use card. The funding card owes more and the receiving card owes less. Transfers do not reduce total debt.</p>
     <div className="plan-totals"><div><span>Opening total debt</span><b>{gbp(audit.opening)}</b></div><div><span>After debt moves · unchanged</span><b>{gbp(audit.afterTransfers)}</b></div><div><span>Outside funds still needed</span><b>{gbp(audit.repayment)}</b></div></div>
-    <p className="callout">0% transfer-fee illustration only. Routes assume balance transfers are permitted; provider eligibility and restrictions are not checked. The custom preview has its own editable fee. No route is a payment instruction.</p>
+    <p className="callout">Simulation rules: card-funded transfers allowed, 0% transfer fees, no interest. Debit-account payments use outside cash and reduce debt. No real account or payment is connected. Real product restrictions are not applied to this imagined plan.</p>
+    <section aria-labelledby="payment-plan-heading" className="simulation-payment-plan">
+      <h3 id="payment-plan-heading">Your complete simulated payment plan</h3>
+      <p>Follow the numbered rows in this simulation: <b>From account → To card → Amount</b>. All card-funded moves and debit-account payments are in one table.</p>
+      <div className="plan-totals"><div><span>Funded by lower-use cards</span><b>{gbp(audit.transferred)}</b></div><div><span>Funded by your simulated debit account</span><b>{gbp(audit.debitCashRequired)}</b></div><div><span>Total card debt after all steps</span><b>{gbp(audit.closing)}</b></div></div>
+      <div className="table-scroll" role="region" aria-label="Complete simulated payment plan" tabIndex={0}><table><thead><tr><th>Step</th><th>From account</th><th>To card</th><th>Amount to send in simulation</th><th>Funding account after</th><th>Receiving card after</th></tr></thead><tbody>{audit.paymentSteps.map(r => <tr key={r.step}><td data-label="Step">{r.step}<small>{r.type}</small></td><td data-label="From account"><b>{r.from}</b></td><td data-label="To card"><b>{r.to}</b></td><td data-label="Send in simulation"><b>{gbp(r.amount)}</b></td><td data-label="Funding account after">{gbp(r.sourceAfter)}<small>{r.type === 'Card-funded transfer' ? 'Card debt increases' : 'Debit cash decreases'}</small></td><td data-label="Receiving card debt after">{gbp(r.destinationAfter)}<small>Card debt decreases</small></td></tr>)}</tbody></table></div>
+      <p className="callout"><b>Debit-account cash required: {gbp(audit.debitCashRequired)}.</b> This is the exact requirement, not a rounded £2,700 budget. The simulated debit account starts with this amount and ends with {gbp(audit.debitCashClosing)} after the listed repayments; this is an assumption, not a reported bank balance. {audit.results.every(r => r.finalUtil <= 50) ? 'Every card is at or below 50% after all steps.' : 'Some cards remain above 50%; review the reconciliation.'}</p>
+    </section>
     <section className="funding-view" aria-labelledby="funding-view-heading">
       <h3 id="funding-view-heading">Which card takes new debt, and which card is paid down?</h3>
-      <p>This is the funding-side view of the same illustration. If a suitable lender-supported transfer exists, the card in the first column takes on the amount and the card in the second column owes that amount less. This does not confirm cash withdrawal or a direct card-to-card payment facility.</p>
+      <p>The imagined model allows these transfers: the first card funds the payment and takes on the debt; the second card receives the payment and owes less. This is the same plan as the numbered steps above.</p>
       <div className="table-scroll" role="region" aria-label="Hypothetical funding direction" tabIndex={0}><table><thead><tr><th>Card taking new debt</th><th>Card paid down</th><th>Illustrated amount</th></tr></thead><tbody>{audit.fundingView.map((r, i) => <tr key={i}><td><b>{r.takesNewDebt}</b><small>Debt increases</small></td><td><b>{r.debtReducedOn}</b><small>Debt decreases</small></td><td><b>{gbp(r.amount)}</b></td></tr>)}</tbody></table></div>
       {!audit.fundingView.length && <p>No redistribution route is available or needed under these ceilings.</p>}
       <h3>How much room does each lower-use card have?</h3>
@@ -21,7 +28,7 @@ export default function AllocationReview({ cards }: { cards: Card[] }) {
       <h3>Separate repayment still required after those moves</h3>
       <div className="table-scroll" role="region" aria-label="Separate repayments after redistribution" tabIndex={0}><table><thead><tr><th>Card</th><th>Debt after moves</th><th>Outside-funded repayment needed</th><th>Final debt</th></tr></thead><tbody>{audit.results.filter(r => r.repayment > 0).map(r => <tr key={r.name}><td>{r.name}</td><td>{gbp(r.afterTransfers)}</td><td><b>{gbp(r.repayment)}</b></td><td>{gbp(r.final)}</td></tr>)}</tbody></table></div>
       <p><b>Total outside-funded repayment required: {gbp(audit.repayment)}.</b> The first table alone does not get every card to 50%.</p>
-      <details lang="bn"><summary>বাংলায় বুঝুন: কোন কার্ডের ঋণ বাড়বে, কোনটির কমবে?</summary><p>প্রথম কলামের কার্ডে নতুন ঋণ যোগ হবে, দ্বিতীয় কলামের কার্ডের ঋণ কমবে। এটি শুধু একই হিসাবের উল্টো দিকের দৃশ্য। সব available credit ব্যবহার করলে কার্ডটি ৫০% ছাড়াতে পারে, তাই এখানে শুধু ৫০% পর্যন্ত জায়গা ধরা হয়েছে। মোট ঋণ কমে না—উপরে দেখানো আলাদা পরিশোধও প্রয়োজন। কোনো কার্ড থেকে টাকা তোলা বা ট্রান্সফার করা যাবে কি না, এই সিমুলেশন তা নিশ্চিত করে না।</p></details>
+
     </section>
     <div className="debt-routes">{audit.routes.map((r, i) => <article className="debt-route" key={i} aria-label={`Debt move ${i + 1}`}>
       <div className="route-heading"><span>Debt move {i + 1}</span><strong>{gbp(r.amount)}</strong></div>

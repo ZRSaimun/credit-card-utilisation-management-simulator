@@ -36,5 +36,15 @@ export function buildAllocationAudit(cards: Card[]) {
   const fundingView = routes.map(r => ({ takesNewDebt: r.destination, debtReducedOn: r.source, amount: r.amount,
     newDebtBefore: r.destinationBefore, newDebtAfter: r.destinationAfter,
     oldDebtBefore: r.sourceBefore, oldDebtAfter: r.sourceAfter }));
-  return { routes, results, capacity, fundingView, opening: total(results.map(e => e.opening)), afterTransfers: total(results.map(e => e.afterTransfers)), closing: total(results.map(e => e.final)), repayment: total(results.map(e => e.repayment)), transferred: total(routes.map(e => e.amount)) };
+  const repayment = total(results.map(e => e.repayment));
+  const paymentSteps = fundingView.map((r, index) => ({ step: index + 1, type: 'Card-funded transfer', from: r.takesNewDebt, to: r.debtReducedOn, amount: r.amount,
+    sourceBefore: r.newDebtBefore, sourceAfter: r.newDebtAfter, destinationBefore: r.oldDebtBefore, destinationAfter: r.oldDebtAfter, totalDebtChange: 0 }));
+  let debitCash = repayment;
+  for (const result of results.filter(r => r.repayment > 0)) {
+    const cashBefore = debitCash;
+    debitCash = total([debitCash, -result.repayment]);
+    paymentSteps.push({ step: paymentSteps.length + 1, type: 'Debit-account repayment', from: 'Simulated debit account', to: result.name, amount: result.repayment,
+      sourceBefore: cashBefore, sourceAfter: debitCash, destinationBefore: result.afterTransfers, destinationAfter: result.final, totalDebtChange: -result.repayment });
+  }
+  return { routes, results, capacity, fundingView, paymentSteps, debitCashRequired: repayment, debitCashClosing: debitCash, opening: total(results.map(e => e.opening)), afterTransfers: total(results.map(e => e.afterTransfers)), closing: total(results.map(e => e.final)), repayment, transferred: total(routes.map(e => e.amount)) };
 }
