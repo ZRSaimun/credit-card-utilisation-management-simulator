@@ -3,9 +3,14 @@ import { expect, test } from '@playwright/test';
 test('allocation explains debt direction and reconciles December on mobile', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto('./');
-  await page.getByRole('button', { name: 'Allocation', exact: true }).click();
+  await page.goto('./#allocation');
   await expect(page.getByRole('heading', { name: 'Illustration: move debt, then model repayment' })).toBeVisible();
+  const funding = page.getByRole('region', { name: 'Hypothetical funding direction', exact: true });
+  await expect(funding.getByRole('row').filter({ hasText: 'Amex Gold' })).toContainText('Santander B');
+  await expect(funding.getByRole('row').filter({ hasText: 'Amex Gold' })).toContainText('£869.28');
+  const room = page.getByRole('region', { name: 'Room below fifty percent', exact: true });
+  await expect(room.getByRole('row').filter({ hasText: 'Amex Gold' })).toContainText('£4,169.00');
+  await expect(room.getByRole('row').filter({ hasText: 'Amex Gold' })).toContainText('£869.28');
   const first = page.getByRole('article', { name: 'Debt move 1', exact: true });
   await expect(first).toContainText('Debt decreases on');
   await expect(first).toContainText('£4,793.27 → £4,735.27');

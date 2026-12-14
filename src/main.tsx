@@ -119,7 +119,7 @@ function App() {
   const [transferDestination, setTransferDestination] = useState("");
   const [transferAmount, setTransferAmount] = useState(0);
   const [transferFee, setTransferFee] = useState(0);
-  const [tab, setTab] = useState("Dashboard");
+  const [tab, setTab] = useState(() => window.location.hash === "#allocation" ? "Allocation" : "Dashboard");
   const [edit, setEdit] = useState<Card | null>(null);
   const [editMessage, setEditMessage] = useState("");
   const [external, setExternal] = useState(false);
@@ -546,6 +546,16 @@ function App() {
       ["Debt decreases on", "Debt increases on", "Amount", "Old debt before", "Old debt after", "New debt before", "New debt after"],
       ...allocationAudit.routes.map(r => [r.source, r.destination, r.amount, r.sourceBefore, r.sourceAfter, r.destinationBefore, r.destinationAfter]),
     ]);
+    add("Funding Direction", [
+      ["SIMULATION ONLY — eligibility unverified; not a cash withdrawal instruction"],
+      ["Card taking new debt", "Card paid down", "Illustrated amount", "New debt before", "New debt after", "Old debt before", "Old debt after"],
+      ...allocationAudit.fundingView.map(r => [r.takesNewDebt, r.debtReducedOn, r.amount, r.newDebtBefore, r.newDebtAfter, r.oldDebtBefore, r.oldDebtAfter]),
+    ]);
+    add("Room Below Fifty", [
+      ["Available credit and room below 50% are not verified cash limits"],
+      ["Card", "Available credit", "Room below 50%", "Illustrated new debt"],
+      ...allocationAudit.capacity.map(c => [c.name, c.availableCredit, c.roomToFifty, c.plannedNewDebt]),
+    ]);
     add("Transactions", [
       [
         "Date",
@@ -695,6 +705,7 @@ function App() {
               <div><span>Simulated balance that can be reallocated</span><b>{formatGBP(transferPlan.transferTotal)}</b></div>
               <div><span>Repayment still needed after reallocation</span><b>{formatGBP(transferPlan.repaymentTotal)}</b></div>
             </div>
+            <div className="actions"><button onClick={() => { setTab("Allocation"); window.scrollTo({ top: 0, behavior: "auto" }); }}>See which card takes debt and which is paid down</button></div>
             <h3>Current monthly-cycle assumptions</h3>
             <p className="equation-formula">Opening debt + spending + fees − repayments − external adjustment = closing debt</p>
             <div className="conservation-equation" aria-label="Projected debt equation">

@@ -14,6 +14,21 @@ describe('allocation illustration and accounting', () => {
     expect(audit.closing).toBe(17999.72);
     expect(audit.results.every(r => r.finalUtil <= 50 && r.final >= 0)).toBe(true);
   });
+  it('shows the funding-side view without reversing debt changes', () => {
+    const audit = buildAllocationAudit(cards);
+    expect(audit.fundingView.find(r => r.takesNewDebt === 'Amex Gold')).toMatchObject({
+      debtReducedOn: 'Santander B', amount: 869.28,
+      newDebtBefore: 2430.44, newDebtAfter: 3299.72,
+      oldDebtBefore: 4274.38, oldDebtAfter: 3405.10,
+    });
+    expect(audit.fundingView.reduce((sum, r) => sum + Math.round(r.amount * 100), 0)).toBe(142442);
+  });
+  it('distinguishes Amex available credit from its room below 50%', () => {
+    const capacity = buildAllocationAudit(cards).capacity.find(c => c.name === 'Amex Gold')!;
+    expect(capacity.availableCredit).toBe(4169);
+    expect(capacity.roomToFifty).toBe(869.28);
+    expect(capacity.plannedNewDebt).toBeLessThanOrEqual(capacity.roomToFifty);
+  });
   it('shows sequential before/after values and conserves every move to the penny', () => {
     const audit = buildAllocationAudit(cards);
     const balances = new Map<string, number>(cards.map(c => [c.name, c.balance] as [string, number]));
